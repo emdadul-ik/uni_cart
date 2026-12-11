@@ -1,4 +1,4 @@
-import { addDoc, arrayUnion, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { S, refresh } from "./state";
 
@@ -7,10 +7,41 @@ const BN: Record<string, string> = { placed: "অর্ডার হয়েছ
 export const en = (s: string) => s.replace(/_/g, " ");
 export const bn = (s: string) => BN[s] || s;
 
-export const notify = (userId: string, text: string, textBn = "") =>
-  addDoc(collection(db, "notifications"), { userId, text, textBn, read: false, createdAt: serverTimestamp() }).catch(() => {});
+export const notify = (
+  userId: string,
+  text: string,
+  textBn: string,
+  sourceType: "order" | "task" | "taskApplication" | "delivery" | "review" | "report",
+  sourceId: string
+) => {
+  if (!S.user || !userId || !sourceId) return Promise.resolve();
+  return addDoc(collection(db, "notifications"), {
+    userId,
+    actorId: S.user.uid,
+    sourceType,
+    sourceId,
+    text,
+    textBn,
+    read: false,
+    createdAt: serverTimestamp()
+  }).catch(() => {});
+};
 
 export async function addRole(role: string) {
-  await updateDoc(doc(db, "users", S.user!.uid), { roles: arrayUnion(role), updatedAt: serverTimestamp() });
-  S.profile!.roles.push(role); refresh();
+  if (!S.user) throw new Error("authentication_required");
+  const allowed = ["seller", "task_provider", "delivery_partner", "service_provider"];
+  if (!allowed.includes(role)) throw new Error("invalid_role_request");
+  if (S.profile?.roles.includes(role)) return "already-approved";
+
+  const requestRef = doc(db, "roleRequests", `${S.user.uid}_${role}`);
+  const existing = await getDoc(requestRef);
+  if (existing.exists()) return String(existing.data().status || "pending");
+
+  await setDoc(requestRef, {
+    uid: S.user.uid,
+    role,
+    status: "pending",
+    createdAt: serverTimestamp()
+  });
+  return "pending";
 }
