@@ -1,0 +1,259 @@
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds
+} from "@firebase/rules-unit-testing";
+import {
+  arrayUnion,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  Timestamp
+} from "firebase/firestore";
+
+const projectId = "demo-unicart";
+const now = Timestamp.now();
+let env;
+
+const profile = (uid, fullName, roles = ["customer"]) => ({
+  uid,
+  fullName,
+  email: `${uid}@example.test`,
+  phone: "01700000000",
+  photoURL: "",
+  roles,
+  preferredLanguage: "en",
+  suspended: false,
+  createdAt: now,
+  updatedAt: now
+});
+
+const product = (sellerId, name = "Rice", price = 100) => ({
+  name,
+  price,
+  category: "Groceries",
+  condition: "new",
+  description: "Test product",
+  imageURL: "",
+  sellerId,
+  sellerName: "Seller",
+  available: true,
+  createdAt: now
+});
+
+const order = (status = "placed", productId = "p1", price = 100) => ({
+  customerId: "buyer",
+  customerName: "Buyer",
+  sellerId: "seller",
+  items: [{ productId, name: productId === "p1" ? "Rice" : "Oil", price, qty: 1 }],
+  totalAmount: price,
+  deliveryAddress: "Hall 1, Room 2",
+  phone: "01700000000",
+  status,
+  createdAt: now
+});
+
+const asUser = (uid) => env.authenticatedContext(uid).firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: "127.0.0.1",
+      port: 8080,
+      rules: readFileSync("firebase-rules/firestore.rules", "utf8")
+    }
+  });
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await Promise.all([
+      setDoc(doc(db, "users", "buyer"), profile("buyer", "Buyer")),
+      setDoc(doc(db, "users", "seller"), profile("seller", "Seller", ["customer", "seller"])),
+      setDoc(doc(db, "users", "provider"), profile("provider", "Provider", ["customer", "task_provider"])),
+      setDoc(doc(db, "users", "partner"), profile("partner", "Partner", ["customer", "delivery_partner"])),
+      setDoc(doc(db, "users", "admin"), profile("admin", "Admin", ["admin"])),
+      setDoc(doc(db, "users", "other"), profile("other", "Other")),
+      setDoc(doc(db, "products", "p1"), product("seller", "Rice", 100)),
+      setDoc(doc(db, "products", "p2"), product("seller", "Oil", 200)),
+      setDoc(doc(db, "orders", "order-pending"), order("placed", "p1", 100)),
+      setDoc(doc(db, "orders", "order-delivered"), order("delivered", "p1", 100)),
+      setDoc(doc(db, "deliveries", "delivery-open"), {
+        customerId: "buyer",
+        deliveryPartnerId: null,
+        status: "booked"
+      }),
+      setDoc(doc(db, "deliveries", "delivery-other"), {
+        customerId: "other",
+        deliveryPartnerId: "other",
+        status: "in_transit"
+      }),
+      setDoc(doc(db, "tasks", "task-1"), {
+        title: "Carry books",
+        description: "Carry books to hall",
+        category: "errands",
+        budget: 100,
+        deadline: "2026-12-20",
+        location: "City University",
+        customerId: "buyer",
+        customerName: "Buyer",
+        providerId: null,
+        status: "open",
+        createdAt: now
+      })
+    ]);
+  });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+test("customers cannot change their own privileged roles", async () => {
+  const db = asUser("buyer");
+  await assertFails(updateDoc(doc(db, "users", "buyer"), {
+    roles: arrayUnion("delivery_partner")
+  }));
+});
+
+test("a customer can request a role, but the role is not granted immediately", async () => {
+  const db = asUser("buyer");
+  await assertSucceeds(getDoc(doc(db, "roleRequests", "buyer_seller")));
+  await assertSucceeds(setDoc(doc(db, "roleRequests", "buyer_seller"), {
+    uid: "buyer",
+    role: "seller",
+    status: "pending",
+    createdAt: serverTimestamp()
+  }));
+  const profileSnap = await getDoc(doc(db, "users", "buyer"));
+  assert.deepEqual(profileSnap.data().roles, ["customer"]);
+});
+
+test("a customer cannot place an order with a forged local price", async () => {
+  const db = asUser("buyer");
+  await assertFails(setDoc(doc(db, "orders", "fake-price"), {
+    ...order("placed", "p1", 1),
+    totalAmount: 1
+  }));
+});
+
+test("a customer can place an order only at the current product price", async () => {
+  const db = asUser("buyer");
+  await assertSucceeds(setDoc(doc(db, "orders", "real-price"), {
+    ...order("placed", "p1", 100),
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("a seller cannot change customer or monetary fields on an order", async () => {
+  const db = asUser("seller");
+  await assertFails(updateDoc(doc(db, "orders", "order-pending"), {
+    totalAmount: 1
+  }));
+  await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), {
+    status: "confirmed"
+  }));
+});
+
+test("delivery data is visible only to its customer, assigned partner, eligible partners, or admins", async () => {
+  const customerDb = asUser("buyer");
+  const partnerDb = asUser("partner");
+  const otherDb = asUser("other");
+  const adminDb = asUser("admin");
+
+  await assertSucceeds(getDoc(doc(partnerDb, "deliveries", "delivery-open")));
+  await assertFails(getDoc(doc(otherDb, "deliveries", "delivery-open")));
+  await assertFails(getDoc(doc(partnerDb, "deliveries", "delivery-other")));
+  await assertSucceeds(getDoc(doc(customerDb, "deliveries", "delivery-open")));
+  await assertSucceeds(getDoc(doc(adminDb, "deliveries", "delivery-other")));
+});
+
+test("task providers can create only one deterministic application per task", async () => {
+  const db = asUser("provider");
+  const application = {
+    taskId: "task-1",
+    taskTitle: "Carry books",
+    customerId: "buyer",
+    providerId: "provider",
+    providerName: "Provider",
+    message: "I can help.",
+    status: "pending",
+    createdAt: serverTimestamp()
+  };
+
+  await assertSucceeds(setDoc(doc(db, "taskApplications", "task-1_provider"), application));
+  await assertFails(setDoc(doc(db, "taskApplications", "task-1_provider"), application));
+});
+
+test("a customer cannot create a review before the order is delivered", async () => {
+  const db = asUser("buyer");
+  await assertFails(setDoc(doc(db, "reviews", "buyer_p1"), {
+    orderId: "order-pending",
+    productId: "p1",
+    sellerId: "seller",
+    rating: 5,
+    comment: "Good",
+    reviewerId: "buyer",
+    reviewerName: "Buyer",
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("a customer can review a product after a delivered order", async () => {
+  const db = asUser("buyer");
+  await assertSucceeds(setDoc(doc(db, "reviews", "buyer_p1"), {
+    orderId: "order-delivered",
+    productId: "p1",
+    sellerId: "seller",
+    rating: 5,
+    comment: "Good",
+    reviewerId: "buyer",
+    reviewerName: "Buyer",
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("notification recipients cannot be forged by unrelated users", async () => {
+  const db = asUser("buyer");
+  await assertFails(setDoc(doc(db, "notifications", "spoofed"), {
+    userId: "other",
+    actorId: "buyer",
+    sourceType: "order",
+    sourceId: "order-delivered",
+    text: "Fake update",
+    textBn: "ভুয়া আপডেট",
+    read: false,
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("a seller can send an order notification to the order's customer", async () => {
+  const db = asUser("seller");
+  await assertSucceeds(setDoc(doc(db, "notifications", "order-update"), {
+    userId: "buyer",
+    actorId: "seller",
+    sourceType: "order",
+    sourceId: "order-pending",
+    text: "Order confirmed",
+    textBn: "অর্ডার নিশ্চিত",
+    read: false,
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("a delivery partner cannot skip delivery status steps", async () => {
+  const db = asUser("partner");
+  await assertFails(updateDoc(doc(db, "deliveries", "delivery-open"), {
+    deliveryPartnerId: "partner",
+    status: "delivered",
+    statusHistory: [{ status: "booked", at: Date.now() }, { status: "delivered", at: Date.now() }]
+  }));
+});
