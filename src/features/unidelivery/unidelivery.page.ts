@@ -98,7 +98,7 @@ export function unideliveryPage() {
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
       e.preventDefault(); const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim(), size = $<HTMLSelectElement>("#sz").value;
       const deliveryRef = doc(collection(db, "deliveries"));
-      const trackingId = "UC-" + deliveryRef.id.toUpperCase();
+      const trackingId = "UC-" + deliveryRef.id;
       try {
         await setDoc(deliveryRef, {
           trackingId, sender: { name: v("sn"), phone: v("sp") }, receiver: { name: v("rn"), phone: v("rp") },
