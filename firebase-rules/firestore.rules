@@ -465,8 +465,259 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt is timestamp;
 
+      allow get: if isAdmin()
+        || (signed() && requestId.matches('^' + request.auth.uid + '_(seller|task_provider|delivery_partner|service_provider)
+
+      allow update: if (
+          isAdmin()
+          && resource.data.status == 'pending'
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt is timestamp
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        ) || (
+          active()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'rejected'
+          && request.resource.data.status == 'pending'
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'createdAt'])
+          && request.resource.data.createdAt is timestamp
+        );
+
+      allow delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+
+      allow create: if hasRole('seller')
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerName == profile().fullName
+        && validProduct(request.resource.data);
+
+      allow update: if isAdmin()
+        || (hasRole('seller')
+          && resource.data.sellerId == request.auth.uid
+          && request.resource.data.sellerId == resource.data.sellerId
+          && request.resource.data.sellerName == resource.data.sellerName
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'price', 'category', 'condition', 'description', 'imageURL', 'available', 'updatedAt'])
+          && validProduct(request.resource.data));
+
+      allow delete: if isAdmin()
+        || (hasRole('seller') && resource.data.sellerId == request.auth.uid);
+    }
+
+    match /carts/{uid} {
+      allow read, write: if active() && request.auth.uid == uid;
+    }
+
+    match /orders/{orderId} {
+      allow create: if validOrderCreate();
+
       allow read: if signed()
-        && (resource == null || resource.data.uid == request.auth.uid || isAdmin());
+        && (resource.data.customerId == request.auth.uid
+          || (hasRole('seller') && resource.data.sellerId == request.auth.uid)
+          || isAdmin());
+
+      allow update: if isAdmin()
+        || (hasRole('seller')
+          && resource.data.sellerId == request.auth.uid
+          && request.resource.data.sellerId == resource.data.sellerId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in [
+            'placed', 'confirmed', 'preparing', 'out', 'delivered', 'cancelled'
+          ]
+          && validOrderTransition(resource.data.status, request.resource.data.status));
+
+      allow delete: if isAdmin();
+    }
+
+    match /tasks/{taskId} {
+      allow read: if true;
+      allow create: if validTaskCreate();
+
+      allow update: if isAdmin()
+        || (active()
+          && resource.data.customerId == request.auth.uid
+          && (validTaskAssignment(taskId)
+            || (request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'updatedAt'])
+              && validTaskOwnerStatusChange())))
+        || (hasRole('task_provider')
+          && resource.data.providerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
+          && validTaskProviderStatusChange());
+
+      allow delete: if isAdmin()
+        || (active() && resource.data.customerId == request.auth.uid);
+    }
+
+    match /taskApplications/{applicationId} {
+      allow create: if validTaskApplicationCreate(request.resource.data.taskId)
+        && applicationId == request.resource.data.taskId + '_' + request.auth.uid;
+
+      allow read: if signed()
+        && (resource.data.providerId == request.auth.uid
+          || resource.data.customerId == request.auth.uid
+          || isAdmin());
+
+      allow update: if active()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'selected'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && exists(/databases/$(database)/documents/tasks/$(resource.data.taskId))
+        && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.customerId == request.auth.uid
+        && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.providerId == resource.data.providerId
+        && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.status == 'assigned';
+
+      allow delete: if isAdmin();
+    }
+
+    match /deliveries/{deliveryId} {
+      allow create: if validDeliveryCreate(deliveryId);
+
+      allow read: if isAdmin()
+        || (signed() && resource.data.customerId == request.auth.uid)
+        || (hasRole('delivery_partner')
+          && (resource.data.deliveryPartnerId == request.auth.uid
+            || (resource.data.deliveryPartnerId == null && resource.data.status == 'booked')));
+
+      allow update: if isAdmin()
+        || (active()
+          && resource.data.customerId == request.auth.uid
+          && resource.data.status == 'booked'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'statusHistory'])
+          && historyAppended('cancelled'))
+        || (hasRole('delivery_partner')
+          && resource.data.deliveryPartnerId == null
+          && resource.data.status == 'booked'
+          && request.resource.data.deliveryPartnerId == request.auth.uid
+          && request.resource.data.status == 'pickup_confirmed'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['deliveryPartnerId', 'status', 'statusHistory'])
+          && historyAppended('pickup_confirmed'))
+        || (hasRole('delivery_partner')
+          && resource.data.deliveryPartnerId == request.auth.uid
+          && request.resource.data.deliveryPartnerId == resource.data.deliveryPartnerId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'statusHistory'])
+          && validDeliveryPartnerTransition()
+          && historyAppended(request.resource.data.status));
+      
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow create: if validNotificationCreate();
+      allow read: if signed() && resource.data.userId == request.auth.uid;
+      allow update: if signed()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+
+      allow create: if active()
+        && request.resource.data.keys().hasAll([
+          'orderId', 'productId', 'sellerId', 'rating', 'comment',
+          'reviewerId', 'reviewerName', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'productId', 'sellerId', 'rating', 'comment',
+          'reviewerId', 'reviewerName', 'createdAt'
+        ])
+        && reviewId == request.auth.uid + '_' + request.resource.data.productId
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.reviewerName == profile().fullName
+        && request.resource.data.sellerId != request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 400
+        && request.resource.data.createdAt is timestamp
+        && purchasedOrder(
+          request.resource.data.orderId,
+          request.resource.data.productId,
+          request.resource.data.sellerId
+        );
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow get: if signed()
+        && (!exists(/databases/$(database)/documents/reports/$(reportId))
+          || resource.data.reporterId == request.auth.uid
+          || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if active()
+        && request.resource.data.keys().hasAll([
+          'orderId', 'productId', 'productName', 'sellerId', 'sellerName',
+          'reporterId', 'reporterName', 'reason', 'details', 'evidence',
+          'status', 'adminNote', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'productId', 'productName', 'sellerId', 'sellerName',
+          'reporterId', 'reporterName', 'reason', 'details', 'evidence',
+          'status', 'adminNote', 'createdAt'
+        ])
+        && reportId == request.auth.uid + '_' + request.resource.data.productId
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.reporterName == profile().fullName
+        && request.resource.data.reason in ['bad', 'wrong', 'fake', 'scam', 'other']
+        && request.resource.data.details is string
+        && request.resource.data.details.size() > 0
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.evidence is list
+        && request.resource.data.evidence.size() >= 1
+        && request.resource.data.evidence.size() <= 2
+        && request.resource.data.evidence[0] is string
+        && request.resource.data.evidence[0].size() <= 800000
+        && (request.resource.data.evidence.size() == 1
+          || (request.resource.data.evidence[1] is string
+            && request.resource.data.evidence[1].size() <= 800000))
+        && request.resource.data.status == 'open'
+        && request.resource.data.adminNote == ''
+        && request.resource.data.createdAt is timestamp
+        && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+        && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.sellerId == request.resource.data.sellerId
+        && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.name == request.resource.data.productName
+        && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.sellerName == request.resource.data.sellerName
+        && purchasedOrder(
+          request.resource.data.orderId,
+          request.resource.data.productId,
+          request.resource.data.sellerId
+        );
+
+      allow update, delete: if isAdmin();
+    }
+  }
+}));
+      allow list: if isAdmin()
+        || (active() && resource.data.uid == request.auth.uid);
 
       allow update: if (
           isAdmin()
