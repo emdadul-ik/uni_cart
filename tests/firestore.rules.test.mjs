@@ -177,6 +177,17 @@ test("SVG data URLs are rejected as product images", async () => {
   }));
 });
 
+test("only approved sellers can create product documents", async () => {
+  const buyerDb = asUser("buyer");
+  await assertFails(setDoc(doc(buyerDb, "products", "buyer-product"), {
+    ...product("buyer"),
+    sellerName: "Buyer"
+  }));
+
+  const sellerDb = asUser("seller");
+  await assertSucceeds(setDoc(doc(sellerDb, "products", "seller-product"), product("seller")));
+});
+
 test("customers cannot change their own privileged roles", async () => {
   const db = asUser("buyer");
   await assertFails(updateDoc(doc(db, "users", "buyer"), {
