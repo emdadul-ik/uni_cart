@@ -21,6 +21,7 @@ export async function reviewsBlock(productId: string, sellerId: string) {
   const avg = list.length ? list.reduce((s, r) => s + r.rating, 0) / list.length : 0;
   const uid = S.user?.uid;
   let form = "";
+  let purchaseOrderId: string | null = null;
   if (!uid) form = `<p class="text-slate-500">${rt("login")}</p>`;
   else if (uid !== sellerId) {
     if (list.some((r) => r.reviewerId === uid)) form = `<p class="font-semibold text-deliver">${rt("done")}</p>`;
@@ -29,6 +30,7 @@ export async function reviewsBlock(productId: string, sellerId: string) {
       const purchase = os?.docs.find((d) => d.data().status === "delivered" &&
         ((d.data().items || []) as { productId: string }[]).some((i) => i.productId === productId));
       const bought = !!purchase;
+      purchaseOrderId = purchase?.id || null;
       form = bought ? `<form id="rv" class="card mt-4 grid gap-3"><b>${rt("write")}</b>
         <label class="grid gap-1 text-sm font-medium">${rt("rating")}<select id="rv-r" class="input">${[5, 4, 3, 2, 1].map((n) => `<option value="${n}">${stars(n)} (${n})</option>`).join("")}</select></label>
         <label class="grid gap-1 text-sm font-medium">${rt("comment")}<textarea id="rv-c" class="input" rows="3" maxlength="400" required></textarea></label>
@@ -41,8 +43,8 @@ export async function reviewsBlock(productId: string, sellerId: string) {
   return { html, bind() {
     $<HTMLFormElement>("#rv")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!purchase) return;
-      await setDoc(doc(db, "reviews", `${uid}_${productId}`), { orderId: purchase.id, productId, sellerId, rating: +$<HTMLSelectElement>("#rv-r").value, comment: $<HTMLTextAreaElement>("#rv-c").value.trim(),
+      if (!purchaseOrderId) return;
+      await setDoc(doc(db, "reviews", `${uid}_${productId}`), { orderId: purchaseOrderId, productId, sellerId, rating: +$<HTMLSelectElement>("#rv-r").value, comment: $<HTMLTextAreaElement>("#rv-c").value.trim(),
         reviewerId: uid, reviewerName: S.profile?.fullName || "", createdAt: serverTimestamp() });
       notify(sellerId, "A buyer left a review on your product.", "একজন ক্রেতা আপনার পণ্যে রিভিউ দিয়েছেন।", "review", `${uid}_${productId}`); toast(rt("thanks")); reload();
     });
