@@ -143,6 +143,6 @@ export async function deliveriesPage() {
     document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b.dataset.cancel!, "cancelled", b.dataset.cid!)));
     document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => push(b.dataset.acc!, "pickup_confirmed", b.dataset.cid!, { deliveryPartnerId: uid })));
     document.querySelectorAll<HTMLElement>("[data-nx]").forEach((b) => b.addEventListener("click", () => push(b.dataset.nx!, DELIVERY_STEPS[Math.min(DELIVERY_STEPS.indexOf(b.dataset.cur!) + 1, 5)], b.dataset.cid!)));
-    $("#bp")?.addEventListener("click", () => addRole("delivery_partner"));
+    $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("delivery_partner"); toast(status === "pending" ? t("saved") : String(status)); } catch { toast("error"); } });
   } };
 }
