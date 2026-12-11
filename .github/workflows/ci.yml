@@ -9,7 +9,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: unicart-ci-${{ github.event.pull_request.number || github.ref }}
@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   refresh-lockfile:
+    permissions:
+      contents: write
     name: Refresh and commit npm lockfile
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
