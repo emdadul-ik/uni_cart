@@ -9,7 +9,7 @@ Built with HTML, Tailwind CSS, TypeScript, Firebase (Authentication and Firestor
 
 Copy `.env.example` to `.env` and fill in the Firebase Web App values from Project settings > General > Your apps.
 Set `VITE_FB_STORAGE_BUCKET` to the exact Storage bucket name shown in Firebase Storage.
-Add `VITE_GMAPS_KEY` to enable the delivery map (enable Maps JavaScript API and Directions API in Google Cloud).
+Add `VITE_GMAPS_KEY` to enable the delivery map (enable Maps JavaScript API and Directions API in Google Cloud). Restrict the key by HTTP referrer to your local/production domains and by API to only the APIs the app uses.
 Without a Maps key, delivery booking still works with typed locations; without a Storage bucket, new profile and product image uploads are unavailable.
 
 ## Firebase setup
