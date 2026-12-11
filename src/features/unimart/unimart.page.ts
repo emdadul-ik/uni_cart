@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { $, esc, toast } from "../../core/ui";
@@ -92,16 +92,23 @@ export function cartPage() {
         const phone = $<HTMLInputElement>("#ph").value.trim();
         if (!address || address.length > 120 || !phone || phone.length > 30) throw new Error("invalid_delivery_details");
 
-        // Never trust localStorage prices or seller IDs: re-read each product before creating its order.
-        for (const item of c) {
+        if (c.length > 450) throw new Error("cart_too_large");
+        // Never trust localStorage prices or seller IDs: re-read every product before checkout.
+        const verified = await Promise.all(c.map(async (item) => {
           const productSnap = await getDoc(doc(db, "products", item.id));
           if (!productSnap.exists()) throw new Error("product_unavailable");
           const product = productSnap.data();
           if (product.available !== true || typeof product.price !== "number" ||
               product.price <= 0 || typeof product.sellerId !== "string" ||
-              typeof product.name !== "string") throw new Error("product_unavailable");
+              typeof product.name !== "string" || !Number.isInteger(item.qty) ||
+              item.qty < 1 || item.qty > 20) throw new Error("product_unavailable");
+          return { item, product };
+        }));
 
-          await addDoc(collection(db, "orders"), {
+        // A batch prevents partial checkout if any order write is rejected.
+        const batch = writeBatch(db);
+        for (const { item, product } of verified) {
+          batch.set(doc(collection(db, "orders")), {
             customerId: S.user!.uid,
             customerName: S.profile?.fullName || S.user!.displayName || "",
             sellerId: product.sellerId,
@@ -113,6 +120,7 @@ export function cartPage() {
             createdAt: serverTimestamp()
           });
         }
+        await batch.commit();
         location.hash = "#/orders"; clearCart();
       } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
     });
