@@ -4,6 +4,7 @@ import { getLang, t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
 import { $, banner, esc, reload, toast } from "../../core/ui";
 import { money } from "../unimart/unimart.page";
+import { removePublicImage } from "../../core/storage";
 import { Report, adminReportAction, reportRow, rt } from "../reports/report.page";
 import { STATUSES as ORDER_STATUSES } from "../unimart/orders.page";
 import { DELIVERY_STEPS } from "../unidelivery/unidelivery.page";
@@ -68,7 +69,11 @@ export async function adminPage() {
           });
           await batch.commit();
         }
-        if (act === "delprod" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "products", id));
+        if (act === "delprod" && confirm(t("delete") + "?")) {
+          const product = products.find((p) => p.id === id);
+          await deleteDoc(doc(db, "products", id));
+          await removePublicImage(product?.imageURL);
+        }
         if (act === "ordst") await updateDoc(doc(db, "orders", id), { status: val() });
         if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedAt: serverTimestamp() });
         if (act === "deltask" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "tasks", id));
