@@ -35,7 +35,7 @@ const card = (p: Product) => `<div class="card flex flex-col !p-3">${img(p)}
 
 function bindAdd(list: Product[]) {
   document.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => b.addEventListener("click", () => {
-    const p = list.find((x) => x.id === b.dataset.add); if (p) { addToCart(p); toast(t("added")); }
+    const p = list.find((x) => x.id === b.dataset.add); if (p) { toast(addToCart(p) ? t("added") : "Cart limit reached: 15 different products."); }
   }));
 }
 
@@ -71,7 +71,7 @@ export async function productPage(id: string) {
     <dl class="mt-4 grid gap-1 text-sm"><div><dt class="inline font-semibold">${t("sold_by")}:</dt> <dd class="inline">${esc(pr.sellerName || "")}</dd></div>${pr.category === CATS[6] ? `<div><dt class="inline font-semibold">${t("cond")}:</dt> <dd class="inline">${t("cn_" + (pr.condition || "good"))}</dd></div>` : ""}</dl>
     <h3 class="mt-5 font-bold">${t("desc")}</h3><p class="mt-1 whitespace-pre-line text-slate-600">${esc(pr.description || "")}</p>
     <button id="ad" class="btn btn-primary mt-6" ${pr.available ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${pr.id}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
-  bind() { $("#ad").addEventListener("click", () => { addToCart(pr); toast(t("added")); }); rv.bind(); } };
+  bind() { $("#ad").addEventListener("click", () => { toast(addToCart(pr) ? t("added") : "Cart limit reached: 15 different products."); }); rv.bind(); } };
 }
 export function cartPage() {
   const c = getCart(), total = c.reduce((s, i) => s + i.price * i.qty, 0);
