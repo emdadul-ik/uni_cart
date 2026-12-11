@@ -13,7 +13,7 @@ const tcl = (c: string) => { const i = TCATS.indexOf(c); return i < 0 ? esc(c) :
 export const tbadge = (s: string) => `<span class="rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-task">${t("ts_" + s)}</span>`;
 const F = { q: "", cat: "" };
 const ts = (x?: { seconds: number }) => x?.seconds || 0;
-const card = (k: Task) => `<a href="#/task?id=${k.id}" class="card block transition hover:shadow-md"><div class="flex items-center justify-between gap-2">${tbadge(k.status)}<span class="text-lg font-extrabold">${money(k.budget)}</span></div>
+const card = (k: Task) => `<a href="#/task?id=${encodeURIComponent(k.id)}" class="card block transition hover:shadow-md"><div class="flex items-center justify-between gap-2">${tbadge(k.status)}<span class="text-lg font-extrabold">${money(k.budget)}</span></div>
   <h3 class="mt-2 font-bold">${esc(k.title)}</h3><p class="text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")}${k.deadline ? ` · ${t("due")} ${esc(k.deadline)}` : ""}</p></a>`;
 const docs = <T,>(s: { docs: { id: string; data: () => unknown }[] }) => s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
 
