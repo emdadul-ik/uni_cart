@@ -1,17 +1,6 @@
 import { shell, bindShell } from "./ui";
 import { S, hasRole } from "./state";
 import { t } from "./i18n";
-import { homePage } from "../features/home/home.page";
-import { loginPage, signupPage } from "../features/auth/auth.page";
-import { cartPage, productPage, unimartPage } from "../features/unimart/unimart.page";
-import { ordersPage } from "../features/unimart/orders.page";
-import { sellerPage } from "../features/unimart/seller.page";
-import { myTasksPage, taskPage, unitaskPage } from "../features/unitask/unitask.page";
-import { deliveriesPage, unideliveryPage } from "../features/unidelivery/unidelivery.page";
-import { dashboardPage, notificationsPage, profilePage } from "../features/dashboard/dashboard.page";
-import { adminPage } from "../features/admin/admin.page";
-import { reportPage } from "../features/reports/report.page";
-import { aboutPage, contactPage, legalPage, servicesPage } from "../features/info/info.page";
 
 type Page = { html: string; bind?: () => void };
 let lastHash = "";
@@ -27,29 +16,64 @@ export async function render() {
   if (PRIVATE.includes(route) && !S.user) { location.hash = "#/login"; return; }
   if (route === "admin" && !hasRole("admin")) { location.hash = "#/"; return; }
   let page: Page;
-  if (route === "") page = await homePage();
-  else if (route === "login") page = loginPage();
-  else if (route === "signup") page = signupPage();
-  else if (route === "unimart") page = await unimartPage();
-  else if (route === "product") page = await productPage(params.get("id") || "");
-  else if (route === "cart") page = cartPage();
-  else if (route === "orders") page = await ordersPage();
-  else if (route === "seller") page = await sellerPage();
-  else if (route === "unitask") page = await unitaskPage();
-  else if (route === "task") page = await taskPage(params.get("id") || "");
-  else if (route === "mytasks") page = await myTasksPage();
-  else if (route === "unidelivery") page = unideliveryPage();
-  else if (route === "deliveries") page = await deliveriesPage();
-  else if (route === "dashboard") page = await dashboardPage();
-  else if (route === "profile" || route === "settings") page = profilePage();
-  else if (route === "notifications") page = await notificationsPage();
-  else if (route === "admin") page = await adminPage();
-  else if (route === "report") page = await reportPage(params.get("id") || "");
-  else if (route === "about") page = aboutPage();
-  else if (route === "services") page = servicesPage();
-  else if (route === "contact") page = contactPage();
-  else if (route === "privacy" || route === "terms") page = legalPage(route);
-  else page = soon();
+  if (route === "") {
+    const { homePage } = await import("../features/home/home.page");
+    page = await homePage();
+  } else if (route === "login" || route === "signup") {
+    const authPages = await import("../features/auth/auth.page");
+    page = route === "login" ? authPages.loginPage() : authPages.signupPage();
+  } else if (route === "unimart") {
+    const { unimartPage } = await import("../features/unimart/unimart.page");
+    page = await unimartPage();
+  } else if (route === "product") {
+    const { productPage } = await import("../features/unimart/unimart.page");
+    page = await productPage(params.get("id") || "");
+  } else if (route === "cart") {
+    const { cartPage } = await import("../features/unimart/unimart.page");
+    page = cartPage();
+  } else if (route === "orders") {
+    const { ordersPage } = await import("../features/unimart/orders.page");
+    page = await ordersPage();
+  } else if (route === "seller") {
+    const { sellerPage } = await import("../features/unimart/seller.page");
+    page = await sellerPage();
+  } else if (route === "unitask") {
+    const { unitaskPage } = await import("../features/unitask/unitask.page");
+    page = await unitaskPage();
+  } else if (route === "task") {
+    const { taskPage } = await import("../features/unitask/unitask.page");
+    page = await taskPage(params.get("id") || "");
+  } else if (route === "mytasks") {
+    const { myTasksPage } = await import("../features/unitask/unitask.page");
+    page = await myTasksPage();
+  } else if (route === "unidelivery") {
+    const { unideliveryPage } = await import("../features/unidelivery/unidelivery.page");
+    page = unideliveryPage();
+  } else if (route === "deliveries") {
+    const { deliveriesPage } = await import("../features/unidelivery/unidelivery.page");
+    page = await deliveriesPage();
+  } else if (route === "dashboard") {
+    const { dashboardPage } = await import("../features/dashboard/dashboard.page");
+    page = await dashboardPage();
+  } else if (route === "profile" || route === "settings") {
+    const { profilePage } = await import("../features/dashboard/dashboard.page");
+    page = profilePage();
+  } else if (route === "notifications") {
+    const { notificationsPage } = await import("../features/dashboard/dashboard.page");
+    page = await notificationsPage();
+  } else if (route === "admin") {
+    const { adminPage } = await import("../features/admin/admin.page");
+    page = await adminPage();
+  } else if (route === "report") {
+    const { reportPage } = await import("../features/reports/report.page");
+    page = await reportPage(params.get("id") || "");
+  } else if (route === "about" || route === "services" || route === "contact" || route === "privacy" || route === "terms") {
+    const infoPages = await import("../features/info/info.page");
+    page = route === "about" ? infoPages.aboutPage()
+      : route === "services" ? infoPages.servicesPage()
+      : route === "contact" ? infoPages.contactPage()
+      : infoPages.legalPage(route);
+  } else page = soon();
   app.innerHTML = shell(page.html, route);
   bindShell(); page.bind?.();
   if (location.hash !== lastHash) window.scrollTo(0, 0);
