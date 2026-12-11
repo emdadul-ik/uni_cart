@@ -261,7 +261,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'trackingId', 'customerId', 'deliveryPartnerId', 'status',
           'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
-          'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
+          'pickupApprox', 'destinationApprox', 'partnerVisible', 'createdAt'
         ])
         && data.trackingId == 'UC-' + deliveryId
         && data.customerId == request.auth.uid
@@ -276,9 +276,9 @@ service cloud.firestore {
         && data.parcelSize in ['small', 'medium', 'large']
         && data.deliveryFee == deliveryFee(data.parcelSize)
         && data.pickupApprox is string
-        && data.pickupSummary.size() <= 24
+        && data.pickupApprox.size() <= 24
         && data.destinationApprox is string
-        && data.destinationSummary.size() <= 24
+        && data.destinationApprox.size() <= 24
         && getAfter(/databases/$(database)/documents/deliveryPrivate/$(deliveryId)).data.customerId == request.auth.uid
         && data.createdAt is timestamp;
     }
@@ -659,12 +659,12 @@ service cloud.firestore {
           && resource.data.keys().hasAll([
             'trackingId', 'customerId', 'deliveryPartnerId', 'status',
             'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
-            'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
+            'pickupApprox', 'destinationApprox', 'partnerVisible', 'createdAt'
           ])
           && resource.data.keys().hasOnly([
             'trackingId', 'customerId', 'deliveryPartnerId', 'status',
             'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
-            'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
+            'pickupApprox', 'destinationApprox', 'partnerVisible', 'createdAt'
           ]));
 
       allow update: if isAdmin()
