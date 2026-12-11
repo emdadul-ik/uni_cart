@@ -39,12 +39,6 @@ service cloud.firestore {
         && role in get(path).data.roles;
     }
 
-    function safeRoles(roles) {
-      return roles is list
-        && roles.hasOnly(['customer', 'seller', 'task_provider', 'delivery_partner', 'service_provider'])
-        && 'customer' in roles;
-    }
-
     function validProfile(data) {
       return data.uid is string
         && data.fullName is string
@@ -414,7 +408,7 @@ service cloud.firestore {
           'roles', 'preferredLanguage', 'createdAt', 'updatedAt'
         ])
         && validProfile(request.resource.data)
-        && safeRoles(request.resource.data.roles)
+        && request.resource.data.roles == ['customer']
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.get('suspended', false) == false;
@@ -426,10 +420,9 @@ service cloud.firestore {
           && request.resource.data.email == resource.data.email
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.get('suspended', false) == resource.data.get('suspended', false)
-          && (safeRoles(request.resource.data.roles)
-            || request.resource.data.roles == resource.data.roles)
+          && request.resource.data.roles == resource.data.roles
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['fullName', 'phone', 'photoURL', 'preferredLanguage', 'roles', 'updatedAt'])
+            .hasOnly(['fullName', 'phone', 'photoURL', 'preferredLanguage', 'updatedAt'])
           && request.resource.data.fullName is string
           && request.resource.data.fullName.size() <= 60
           && request.resource.data.phone is string
@@ -439,6 +432,34 @@ service cloud.firestore {
           && request.resource.data.preferredLanguage in ['en', 'bn']);
 
       allow delete: if isAdmin();
+    }
+
+    match /roleRequests/{requestId} {
+      allow create: if active()
+        && requestId == request.auth.uid + '_' + request.resource.data.role
+        && request.resource.data.keys().hasAll(['uid', 'role', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role in ['seller', 'task_provider', 'delivery_partner', 'service_provider']
+        && !(request.resource.data.role in profile().roles)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp;
+
+      allow read: if signed()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow update: if isAdmin()
+        && resource.data.status == 'pending'
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt is timestamp
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedBy', 'reviewedAt']);
+
+      allow delete: if false;
     }
 
     match /categories/{categoryId} {
