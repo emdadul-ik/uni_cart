@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { S } from "./state";
 
@@ -12,14 +12,17 @@ export const notify = (
   text: string,
   textBn: string,
   sourceType: "order" | "task" | "taskApplication" | "delivery" | "review" | "report",
-  sourceId: string
+  sourceId: string,
+  eventKey: string
 ) => {
-  if (!S.user || !userId || !sourceId) return Promise.resolve();
-  return addDoc(collection(db, "notifications"), {
+  if (!S.user || !userId || !sourceId || !eventKey) return Promise.resolve();
+  const notificationId = `${sourceType}_${sourceId}_${userId}_${eventKey}`;
+  return setDoc(doc(db, "notifications", notificationId), {
     userId,
     actorId: S.user.uid,
     sourceType,
     sourceId,
+    eventKey,
     text,
     textBn,
     read: false,
