@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
@@ -92,13 +92,15 @@ export async function taskPage(id: string) {
     document.querySelectorAll<HTMLElement>("[data-sel]").forEach((b) => b.addEventListener("click", async () => {
       const application = apps[+b.dataset.sel!];
       try {
-        await updateDoc(doc(db, "tasks", id), {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "tasks", id), {
           providerId: application.providerId,
           providerName: application.providerName,
           status: "assigned",
           updatedAt: serverTimestamp()
         });
-        await updateDoc(doc(db, "taskApplications", application.id), { status: "selected" });
+        batch.update(doc(db, "taskApplications", application.id), { status: "selected" });
+        await batch.commit();
         notify(application.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`, "task", id);
         reload();
       } catch {
