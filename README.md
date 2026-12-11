@@ -17,6 +17,8 @@ Without a Maps key, delivery booking still works with typed locations; without a
 2. Firestore Database: create it, then paste `firebase-rules/firestore.rules` in the **Rules** tab and click **Publish**.
 3. Storage: create the Firebase Storage bucket, copy its exact bucket name into `VITE_FB_STORAGE_BUCKET`, and publish `firebase-rules/storage.rules` in Storage > Rules.
 4. First admin: sign up, then in Firestore open `users/<your uid>` and set `roles` to `["customer","admin"]`.
+5. Deploy the Firestore composite indexes and rules with Firebase CLI after selecting the correct project:
+   `firebase deploy --only firestore:rules,firestore:indexes,storage`
 
 ## Account roles and delivery privacy
 New accounts start as customers. Seller, task-provider and delivery-partner access is requested from the relevant page and must be approved from Admin > Role requests. Do not add these roles manually to a normal user's profile.
