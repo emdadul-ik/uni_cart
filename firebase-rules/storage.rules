@@ -25,19 +25,21 @@ service firebase.storage {
 
     match /profiles/{uid}/{fileName} {
       allow read: if signedIn() && request.auth.uid == uid;
+      // Keep one fixed object per profile to prevent unlimited user-owned image uploads.
       allow create, update: if signedIn()
         && request.auth.uid == uid
+        && fileName == 'profile.jpg'
         && validImageUpload();
       allow delete: if signedIn()
-        && request.auth.uid == uid;
+        && request.auth.uid == uid
+        && fileName == 'profile.jpg';
     }
 
+    // Report evidence is currently stored in Firestore as compressed images.
+    // Keep this unused Storage path closed until a trusted upload flow is implemented.
     match /reports/{uid}/{reportId}/{fileName} {
       allow read: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && validImageUpload();
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
   }
 }
