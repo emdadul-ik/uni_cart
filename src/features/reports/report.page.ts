@@ -56,7 +56,7 @@ export async function reportPage(productId: string) {
   bind() {
     $<HTMLFormElement>("#rf").addEventListener("submit", async (e) => {
       e.preventDefault(); const msg = $("#msg"); msg.textContent = "";
-      const files = [...($<HTMLInputElement>("#ev").files || [])];
+      const files = Array.from($<HTMLInputElement>("#ev").files || []);
       if (files.length < 1 || files.length > 2 || files.some((f) => !/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > 3 * 1024 * 1024)) { msg.textContent = rt("bad_img"); return; }
       try {
         const evidence = await Promise.all(files.map(shrink));
