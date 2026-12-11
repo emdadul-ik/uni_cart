@@ -48,6 +48,9 @@ const UD: Record<string, [string, string]> = {
   f2: ["Easy Tracking", "সহজ ট্র্যাকিং"], f2d: ["Track every delivery", "প্রতিটি ডেলিভারি ট্র্যাক করুন"],
   f3: ["Reliable Service", "নির্ভরযোগ্য সেবা"], f3d: ["Careful parcel handling", "যত্নের সঙ্গে পার্সেল সামলানো"],
   tag: ["Powered by UniMart – Making Everyday Delivery Easier.", "ইউনিমার্ট-এর পক্ষ থেকে – প্রতিদিনের ডেলিভারি আরও সহজ।"],
+  approx_area: ["Approx. area", "আনুমানিক এলাকা"],
+  details_after_accept: ["Exact location is shared after acceptance.", "গ্রহণ করার পর সঠিক ঠিকানা দেখানো হবে।"],
+  contact_after_accept: ["Contact details are shared after acceptance.", "গ্রহণ করার পর যোগাযোগের তথ্য দেখানো হবে।"],
 };
 const dt = (k: string) => UD[k][getLang() === "en" ? 0 : 1];
 
