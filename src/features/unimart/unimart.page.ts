@@ -92,7 +92,7 @@ export function cartPage() {
         const phone = $<HTMLInputElement>("#ph").value.trim();
         if (!address || address.length > 120 || !phone || phone.length > 30) throw new Error("invalid_delivery_details");
 
-        if (c.length > 450) throw new Error("cart_too_large");
+        if (c.length > 15) throw new Error("Please place up to 15 different products per order batch.");
         // Never trust localStorage prices or seller IDs: re-read every product before checkout.
         const verified = await Promise.all(c.map(async (item) => {
           const productSnap = await getDoc(doc(db, "products", item.id));
