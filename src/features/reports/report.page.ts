@@ -45,7 +45,7 @@ export async function reportPage(productId: string) {
   if (old?.exists()) return message(`${rt("already")} <b>${rt("st_" + (old.data() as Report).status)}</b>`);
 
   const os = await getDocs(query(collection(db, "orders"), where("customerId", "==", uid))).catch(() => null);
-  const purchase = os?.docs.find((d) => ["delivered", "completed"].includes(d.data().status) &&
+  const purchase = os?.docs.find((d) => d.data().status === "delivered" &&
     ((d.data().items || []) as { productId: string }[]).some((i) => i.productId === productId));
   if (!purchase) return message(rt("only_buyers"));
   return { html: `${banner(rt("title"), rt("sub"), "bg-red-600")}<section class="mx-auto max-w-xl px-4 py-8"><form id="rf" class="card grid gap-3"><p class="font-bold">${esc(p.name)}</p>
