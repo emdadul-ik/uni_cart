@@ -25,6 +25,12 @@ export type Delivery = {
   status: string; statusHistory: { status: string; at: number }[];
   deliveryFee: number; parcelType: string; parcelSize: string;
   pickupApprox: string; destinationApprox: string; partnerVisible: boolean;
+  // Optional fields support older records that predate deliveryPrivate separation.
+  sender?: DeliveryPrivate["sender"];
+  receiver?: DeliveryPrivate["receiver"];
+  pickupLocation?: Place;
+  destination?: Place;
+  parcelDetails?: DeliveryPrivate["parcelDetails"];
 };
 declare const google: any;
 
@@ -173,11 +179,27 @@ export async function deliveriesPage() {
     partner ? get(where("deliveryPartnerId", "==", uid)) : null
   ]);
   const fetchPrivate = async (delivery: Delivery): Promise<DeliveryPrivate | null> => {
+    const legacyDetails = (): DeliveryPrivate | null => {
+      if (!delivery.sender || !delivery.receiver ||
+          !delivery.pickupLocation || !delivery.destination || !delivery.parcelDetails) return null;
+      return {
+        customerId: delivery.customerId,
+        sender: delivery.sender,
+        receiver: delivery.receiver,
+        pickupLocation: delivery.pickupLocation,
+        destination: delivery.destination,
+        parcelDetails: delivery.parcelDetails
+      };
+    };
     try {
       const snapshot = await getDoc(doc(db, "deliveryPrivate", delivery.id));
-      return snapshot.exists() ? snapshot.data() as DeliveryPrivate : null;
+      return snapshot.exists()
+        ? snapshot.data() as DeliveryPrivate
+        : legacyDetails();
     } catch {
-      return null;
+      // Existing assigned/customer-owned records can still contain their private
+      // details on the legacy parent document. The Rules already restrict that read.
+      return legacyDetails();
     }
   };
   const myRows = docsOf(mine).sort((a, b) => (b.statusHistory[0]?.at || 0) - (a.statusHistory[0]?.at || 0));
