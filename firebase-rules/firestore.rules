@@ -510,7 +510,6 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.role in ['seller', 'task_provider', 'delivery_partner', 'service_provider']
-        && !(request.resource.data.role in profile().roles)
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt is timestamp;
 
@@ -649,23 +648,13 @@ service cloud.firestore {
 
       // Unassigned partners only see the redacted public request document.
       allow read: if isAdmin()
-        || (signed() && resource.data.customerId == request.auth.uid)
+        || (signed() && resource.data.get('customerId', '') == request.auth.uid)
         || (hasRole('delivery_partner')
-          && resource.data.deliveryPartnerId == request.auth.uid)
+          && resource.data.get('deliveryPartnerId', '') == request.auth.uid)
         || (hasRole('delivery_partner')
-          && resource.data.partnerVisible == true
-          && resource.data.deliveryPartnerId == null
-          && resource.data.status == 'booked'
-          && resource.data.keys().hasAll([
-            'trackingId', 'customerId', 'deliveryPartnerId', 'status',
-            'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
-            'pickupApprox', 'destinationApprox', 'partnerVisible', 'createdAt'
-          ])
-          && resource.data.keys().hasOnly([
-            'trackingId', 'customerId', 'deliveryPartnerId', 'status',
-            'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
-            'pickupApprox', 'destinationApprox', 'partnerVisible', 'createdAt'
-          ]));
+          && resource.data.get('partnerVisible', false) == true
+          && resource.data.get('deliveryPartnerId', '') == null
+          && resource.data.get('status', '') == 'booked');
 
       allow update: if isAdmin()
         || (active()
