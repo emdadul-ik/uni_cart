@@ -4,7 +4,6 @@ import { getLang } from "../../core/i18n";
 import { S } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
 import { notify } from "../../core/notify";
-import { removePublicImage } from "../../core/storage";
 
 const D: Record<string, [string, string]> = {
   title: ["Report a product", "পণ্য রিপোর্ট করুন"],
@@ -84,9 +83,9 @@ export async function adminReportAction(act: string, id: string, reports: Report
   const r = reports.find((x) => x.id === id); if (!r) return;
   const status = act === "rp-dismiss" ? "dismissed" : act === "rp-warn" ? "warned" : "removed";
   if (act === "rp-remove") {
-    const product = await getDoc(doc(db, "products", r.productId));
+    // Admins may delete the Firestore product record. Seller-owned Storage
+    // objects require a trusted Admin SDK cleanup function, not a browser write.
     await deleteDoc(doc(db, "products", r.productId));
-    if (product.exists()) await removePublicImage(String(product.data().imageURL || ""));
   }
   await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedAt: serverTimestamp() });
   const outcome = { dismissed: "no action was needed", warned: "the seller was warned", removed: "the product was removed" }[status];
