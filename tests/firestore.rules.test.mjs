@@ -8,12 +8,14 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   arrayUnion,
+  deleteDoc,
   doc,
   getDoc,
   serverTimestamp,
   setDoc,
   updateDoc,
-  Timestamp
+  Timestamp,
+  writeBatch
 } from "firebase/firestore";
 
 const projectId = "demo-unicart";
@@ -118,6 +120,24 @@ after(async () => {
   await env?.cleanup();
 });
 
+test("users cannot delete only their Firestore profile", async () => {
+  const db = asUser("buyer");
+  await assertFails(deleteDoc(doc(db, "users", "buyer")));
+});
+
+test("unsafe document IDs are rejected for new marketplace products", async () => {
+  const db = asUser("seller");
+  await assertFails(setDoc(doc(db, "products", "bad product id"), product("seller")));
+});
+
+test("SVG data URLs are rejected as product images", async () => {
+  const db = asUser("seller");
+  await assertFails(setDoc(doc(db, "products", "svg-product"), {
+    ...product("seller"),
+    imageURL: "data:image/svg+xml;base64,PHN2Zy8+"
+  }));
+});
+
 test("customers cannot change their own privileged roles", async () => {
   const db = asUser("buyer");
   await assertFails(updateDoc(doc(db, "users", "buyer"), {
@@ -192,6 +212,32 @@ test("task providers can create only one deterministic application per task", as
 
   await assertSucceeds(setDoc(doc(db, "taskApplications", "task-1_provider"), application));
   await assertFails(setDoc(doc(db, "taskApplications", "task-1_provider"), application));
+});
+
+test("task assignment and application selection succeed atomically", async () => {
+  const providerDb = asUser("provider");
+  const application = {
+    taskId: "task-1",
+    taskTitle: "Carry books",
+    customerId: "buyer",
+    providerId: "provider",
+    providerName: "Provider",
+    message: "I can help.",
+    status: "pending",
+    createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(providerDb, "taskApplications", "task-1_provider"), application));
+
+  const buyerDb = asUser("buyer");
+  const batch = writeBatch(buyerDb);
+  batch.update(doc(buyerDb, "tasks", "task-1"), {
+    providerId: "provider",
+    providerName: "Provider",
+    status: "assigned",
+    updatedAt: serverTimestamp()
+  });
+  batch.update(doc(buyerDb, "taskApplications", "task-1_provider"), { status: "selected" });
+  await assertSucceeds(batch.commit());
 });
 
 test("a customer cannot create a review before the order is delivered", async () => {
