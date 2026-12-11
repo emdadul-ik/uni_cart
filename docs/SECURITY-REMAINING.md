@@ -26,6 +26,13 @@ This document records work that must be completed before treating UniCart as pro
 - Existing multi-item orders may not satisfy the new one-product-per-order review/report rule. Plan a trusted migration or a compatibility rule before relying on reviews/reports for historical orders.
 - Existing Base64 product/profile images remain readable for compatibility. New product/profile image uploads use Firebase Storage.
 
+## Dependency security baseline
+
+- Updated the modular Firebase Web SDK to `firebase@13.5.0`; the resolved Firestore package is `@firebase/firestore@4.21.0` and the resolved gRPC dependency is `@grpc/grpc-js@1.14.7`.
+- The CI `npm audit` check reported **0 vulnerabilities** after the upgrade (previously 4 high-severity advisories).
+- The security regression suite uses `@firebase/rules-unit-testing@6.0.0`, which supports the Firebase 13 SDK line.
+- CI uses Node.js 22 for the current Firebase dependency tree.
+
 ## Additional hardening before launch
 
 - Decide whether email verification and MFA should be mandatory for privileged roles.
