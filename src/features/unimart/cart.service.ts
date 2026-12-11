@@ -11,7 +11,7 @@ export const getCart = (): CartItem[] => {
     const value: unknown = JSON.parse(localStorage.getItem(cartKey()) || "[]");
     if (!Array.isArray(value)) return [];
     return value.filter((item): item is CartItem =>
-      !!item && typeof item.id === "string" &&
+      !!item && typeof item.id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) &&
       typeof item.name === "string" &&
       typeof item.price === "number" && Number.isFinite(item.price) &&
       typeof item.sellerId === "string" &&
@@ -55,7 +55,7 @@ export async function syncCart() {
       if (Array.isArray(remote)) {
         const safe = remote.filter((item: unknown): item is CartItem =>
           !!item && typeof item === "object" &&
-          typeof (item as CartItem).id === "string" &&
+          typeof (item as CartItem).id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test((item as CartItem).id) &&
           typeof (item as CartItem).name === "string" &&
           typeof (item as CartItem).price === "number" &&
           typeof (item as CartItem).sellerId === "string" &&
