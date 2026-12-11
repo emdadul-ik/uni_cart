@@ -126,13 +126,13 @@ export async function deliveriesPage() {
   const my = docsOf(mine).sort((a, b) => (b.statusHistory[0]?.at || 0) - (a.statusHistory[0]?.at || 0));
   const found = trackId ? my.find((d) => d.trackingId.toUpperCase() === trackId.toUpperCase()) : null;
   const sec = (title: string, body: string) => `<h2 class="mt-8 text-xl font-bold">${title}</h2><div class="mt-3 grid gap-3 md:grid-cols-2">${body || `<p class="text-slate-500">${t("no_deliveries")}</p>`}</div>`;
-  const cancelBtn = (d: Delivery) => d.status === "booked" ? `<button class="btn btn-ghost !py-1.5 text-sm" data-cancel="${d.id}" data-cid="${d.customerId}">${t("cancel_booking")}</button>` : "";
-  const nextBtn = (d: Delivery) => d.status !== "delivered" && d.status !== "cancelled" ? `<button class="btn btn-primary !py-1.5 text-sm" data-nx="${d.id}" data-cid="${d.customerId}" data-cur="${d.status}">${t("next_step")}</button>` : "";
+  const cancelBtn = (d: Delivery) => d.status === "booked" ? `<button class="btn btn-ghost !py-1.5 text-sm" data-cancel="${esc(d.id)}" data-cid="${esc(d.customerId)}">${t("cancel_booking")}</button>` : "";
+  const nextBtn = (d: Delivery) => d.status !== "delivered" && d.status !== "cancelled" ? `<button class="btn btn-primary !py-1.5 text-sm" data-nx="${esc(d.id)}" data-cid="${d.customerId}" data-cur="${d.status}">${t("next_step")}</button>` : "";
   return { html: `${banner("UniDelivery", t("ud_sub"), "bg-violet-800")}<section class="mx-auto max-w-5xl px-4 py-8">
     <form id="tr" class="flex gap-2"><input id="tid" class="input" placeholder="${t("track_id")} (UC-XXXXXXXX)" aria-label="${t("track_id")}" value="${esc(trackId)}"><button class="btn btn-primary bg-violet-700 hover:bg-violet-800">${t("track")}</button></form>
     ${trackId ? `<div class="mt-4">${found ? dcard(found) : `<p class="text-slate-500">${t("not_found")}</p>`}</div>` : ""}
     ${sec(t("my_deliveries"), my.map((d) => dcard(d, cancelBtn(d))).join(""))}
-    ${partner ? sec(t("avail_req"), docsOf(avail).map((d) => dcard(d, `<button class="btn btn-primary !py-1.5 text-sm" data-acc="${d.id}" data-cid="${d.customerId}">${t("accept")}</button>`)).join("")) + sec(t("assigned_me"), docsOf(assigned).map((d) => dcard(d, nextBtn(d))).join(""))
+    ${partner ? sec(t("avail_req"), docsOf(avail).map((d) => dcard(d, `<button class="btn btn-primary !py-1.5 text-sm" data-acc="${esc(d.id)}" data-cid="${d.customerId}">${t("accept")}</button>`)).join("")) + sec(t("assigned_me"), docsOf(assigned).map((d) => dcard(d, nextBtn(d))).join(""))
       : `<div class="card mt-8"><button id="bp" class="btn btn-primary">${t("become_partner")}</button></div>`}</section>`,
   bind() {
 
