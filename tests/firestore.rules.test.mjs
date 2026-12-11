@@ -8,13 +8,17 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   arrayUnion,
+  collection,
   deleteDoc,
   doc,
+  getDocs,
   getDoc,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
   Timestamp,
+  where,
   writeBatch
 } from "firebase/firestore";
 
@@ -260,6 +264,15 @@ test("delivery data is visible only to its customer, assigned partner, eligible 
   const adminDb = asUser("admin");
 
   await assertSucceeds(getDoc(doc(partnerDb, "deliveries", "delivery-open")));
+  const available = await assertSucceeds(getDocs(query(
+    collection(partnerDb, "deliveries"),
+    where("status", "==", "booked"),
+    where("deliveryPartnerId", "==", null),
+    where("partnerVisible", "==", true)
+  )));
+  assert.equal(available.docs.length, 1);
+  assert.equal(available.docs[0].id, "delivery-open");
+  assert.equal("receiver" in available.docs[0].data(), false);
   await assertFails(getDoc(doc(partnerDb, "deliveryPrivate", "delivery-open")));
   await assertFails(getDoc(doc(otherDb, "deliveries", "delivery-open")));
   await assertFails(getDoc(doc(partnerDb, "deliveries", "delivery-other")));
