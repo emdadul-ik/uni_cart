@@ -97,8 +97,8 @@ beforeEach(async () => {
         deliveryFee: 40,
         parcelType: "documents",
         parcelSize: "small",
-        pickupSummary: "23.81, 90.41",
-        destinationSummary: "23.82, 90.42",
+        pickupApprox: "23.81, 90.41",
+        destinationApprox: "23.82, 90.42",
         partnerVisible: true,
         createdAt: now
       }),
@@ -217,6 +217,40 @@ test("a seller cannot change customer or monetary fields on an order", async () 
   await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), {
     status: "confirmed"
   }));
+});
+
+test("delivery parent and private details must be created together", async () => {
+  const db = asUser("buyer");
+  const publicRef = doc(db, "deliveries", "delivery-new");
+  const privateRef = doc(db, "deliveryPrivate", "delivery-new");
+  const publicData = {
+    trackingId: "UC-delivery-new",
+    customerId: "buyer",
+    deliveryPartnerId: null,
+    status: "booked",
+    statusHistory: [{ status: "booked", at: Date.now() }],
+    deliveryFee: 40,
+    parcelType: "documents",
+    parcelSize: "small",
+    pickupApprox: "23.81, 90.41",
+    destinationApprox: "23.82, 90.42",
+    partnerVisible: true,
+    createdAt: serverTimestamp()
+  };
+  await assertFails(setDoc(publicRef, publicData));
+
+  const batch = writeBatch(db);
+  batch.set(publicRef, publicData);
+  batch.set(privateRef, {
+    customerId: "buyer",
+    sender: { name: "Buyer", phone: "01700000000" },
+    receiver: { name: "Receiver", phone: "01800000000" },
+    pickupLocation: { text: "Hall 1, Room 507", lat: 23.8103, lng: 90.4125 },
+    destination: { text: "Hall 2, Room 410", lat: 23.8203, lng: 90.4225 },
+    parcelDetails: { type: "documents", size: "small", description: "", instructions: "" },
+    createdAt: serverTimestamp()
+  });
+  await assertSucceeds(batch.commit());
 });
 
 test("delivery data is visible only to its customer, assigned partner, eligible partners, or admins", async () => {
