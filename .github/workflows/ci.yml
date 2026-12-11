@@ -39,4 +39,4 @@ jobs:
       - name: Install temporary emulator test tools
         run: npm install --no-save --package-lock=false firebase-tools @firebase/rules-unit-testing@4.0.1
       - name: Run Firestore security regression tests
-        run: npx firebase emulators:exec --only firestore --project demo-unicart "node --test tests/firestore.rules.test.mjs"
+        run: npx firebase emulators:exec --only firestore,storage --project demo-unicart "node --test tests/firestore.rules.test.mjs tests/storage.rules.test.mjs"
