@@ -254,16 +254,48 @@ service cloud.firestore {
       let data = request.resource.data;
       return active()
         && data.keys().hasAll([
-          'trackingId', 'sender', 'receiver', 'pickupLocation', 'destination',
-          'parcelDetails', 'deliveryFee', 'customerId', 'deliveryPartnerId',
-          'status', 'statusHistory', 'createdAt'
+          'trackingId', 'customerId', 'deliveryPartnerId', 'status',
+          'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
+          'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'trackingId', 'sender', 'receiver', 'pickupLocation', 'destination',
-          'parcelDetails', 'deliveryFee', 'customerId', 'deliveryPartnerId',
-          'status', 'statusHistory', 'createdAt'
+          'trackingId', 'customerId', 'deliveryPartnerId', 'status',
+          'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
+          'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
         ])
         && data.trackingId == 'UC-' + deliveryId
+        && data.customerId == request.auth.uid
+        && data.deliveryPartnerId == null
+        && data.status == 'booked'
+        && data.partnerVisible == true
+        && data.statusHistory is list
+        && data.statusHistory.size() == 1
+        && data.statusHistory[0].status == 'booked'
+        && data.statusHistory[0].at is number
+        && data.parcelType in ['documents', 'food', 'package', 'other']
+        && data.parcelSize in ['small', 'medium', 'large']
+        && data.deliveryFee == deliveryFee(data.parcelSize)
+        && data.pickupSummary is string
+        && data.pickupSummary.size() <= 60
+        && data.destinationSummary is string
+        && data.destinationSummary.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function validDeliveryPrivateCreate(deliveryId) {
+      let data = request.resource.data;
+      let parent = /databases/$(database)/documents/deliveries/$(deliveryId);
+      return active()
+        && data.keys().hasAll([
+          'customerId', 'sender', 'receiver', 'pickupLocation',
+          'destination', 'parcelDetails', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId', 'sender', 'receiver', 'pickupLocation',
+          'destination', 'parcelDetails', 'createdAt'
+        ])
+        && data.customerId == request.auth.uid
+        && getAfter(parent).data.customerId == request.auth.uid
         && data.sender is map
         && data.sender.keys().hasOnly(['name', 'phone'])
         && data.sender.name is string
@@ -303,15 +335,9 @@ service cloud.firestore {
         && data.parcelDetails.type in ['documents', 'food', 'package', 'other']
         && data.parcelDetails.size in ['small', 'medium', 'large']
         && data.parcelDetails.description is string
+        && data.parcelDetails.description.size() <= 120
         && data.parcelDetails.instructions is string
-        && data.deliveryFee == deliveryFee(data.parcelDetails.size)
-        && data.customerId == request.auth.uid
-        && data.deliveryPartnerId == null
-        && data.status == 'booked'
-        && data.statusHistory is list
-        && data.statusHistory.size() == 1
-        && data.statusHistory[0].status == 'booked'
-        && data.statusHistory[0].at is number
+        && data.parcelDetails.instructions.size() <= 160
         && data.createdAt is timestamp;
     }
 
@@ -617,11 +643,25 @@ service cloud.firestore {
     match /deliveries/{deliveryId} {
       allow create: if safeDocId(deliveryId) && validDeliveryCreate(deliveryId);
 
+      // Unassigned partners only see the redacted public request document.
       allow read: if isAdmin()
         || (signed() && resource.data.customerId == request.auth.uid)
         || (hasRole('delivery_partner')
-          && (resource.data.deliveryPartnerId == request.auth.uid
-            || (resource.data.deliveryPartnerId == null && resource.data.status == 'booked')));
+          && resource.data.deliveryPartnerId == request.auth.uid)
+        || (hasRole('delivery_partner')
+          && resource.data.partnerVisible == true
+          && resource.data.deliveryPartnerId == null
+          && resource.data.status == 'booked'
+          && resource.data.keys().hasAll([
+            'trackingId', 'customerId', 'deliveryPartnerId', 'status',
+            'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
+            'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
+          ])
+          && resource.data.keys().hasOnly([
+            'trackingId', 'customerId', 'deliveryPartnerId', 'status',
+            'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
+            'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
+          ]));
 
       allow update: if isAdmin()
         || (active()
@@ -633,11 +673,13 @@ service cloud.firestore {
           && historyAppended('cancelled'))
         || (hasRole('delivery_partner')
           && resource.data.deliveryPartnerId == null
+          && resource.data.partnerVisible == true
           && resource.data.status == 'booked'
           && request.resource.data.deliveryPartnerId == request.auth.uid
+          && request.resource.data.partnerVisible == false
           && request.resource.data.status == 'pickup_confirmed'
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['deliveryPartnerId', 'status', 'statusHistory'])
+            .hasOnly(['deliveryPartnerId', 'partnerVisible', 'status', 'statusHistory'])
           && historyAppended('pickup_confirmed'))
         || (hasRole('delivery_partner')
           && resource.data.deliveryPartnerId == request.auth.uid
@@ -646,8 +688,18 @@ service cloud.firestore {
             .hasOnly(['status', 'statusHistory'])
           && validDeliveryPartnerTransition()
           && historyAppended(request.resource.data.status));
-      
+
       allow delete: if isAdmin();
+    }
+
+    match /deliveryPrivate/{deliveryId} {
+      allow create: if safeDocId(deliveryId) && validDeliveryPrivateCreate(deliveryId);
+      allow get: if isAdmin()
+        || (active() && resource.data.customerId == request.auth.uid)
+        || (hasRole('delivery_partner')
+          && get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.deliveryPartnerId == request.auth.uid);
+      allow list: if false;
+      allow update, delete: if false;
     }
 
     match /notifications/{notificationId} {
