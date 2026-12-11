@@ -13,7 +13,7 @@ const D: Record<string, [string, string]> = {
 };
 const rt = (k: string) => (D[k] ? D[k][getLang() === "en" ? 0 : 1] : k);
 type Review = { productId: string; sellerId: string; rating: number; comment: string; reviewerId: string; reviewerName: string; createdAt?: { seconds: number } };
-const stars = (n: number) => "★".repeat(n) + "☆".repeat(5 - n);
+const stars = (n: number) => { const rating = Math.max(0, Math.min(5, Math.trunc(Number(n) || 0))); return "★".repeat(rating) + "☆".repeat(5 - rating); };
 
 export async function reviewsBlock(productId: string, sellerId: string) {
   const snap = await getDocs(query(collection(db, "reviews"), where("productId", "==", productId))).catch(() => null);
