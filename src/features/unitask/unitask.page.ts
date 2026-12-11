@@ -73,19 +73,43 @@ export async function taskPage(id: string) {
     <h2 class="mt-3 text-2xl font-extrabold">${esc(k.title)}</h2><p class="mt-1 text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")} · ${t("due")} ${esc(k.deadline || "")}</p>
     <p class="mt-1 text-sm text-slate-500">${t("posted_by")} ${esc(k.customerName || "")}${k.providerName ? ` · ${t("assigned_to")}: ${esc(k.providerName)}` : ""}</p><p class="mt-4 whitespace-pre-line text-slate-700">${esc(k.description || "")}</p><div class="mt-6">${act}</div></div></section>`,
   bind() {
-    const upd = async (data: object) => { try { await updateDoc(doc(db, "tasks", id), { ...data, updatedAt: serverTimestamp() }); reload(); } catch { toast("error"); } };
+    const upd = async (data: object): Promise<boolean> => {
+      try {
+        await updateDoc(doc(db, "tasks", id), { ...data, updatedAt: serverTimestamp() });
+        return true;
+      } catch {
+        toast("error");
+        return false;
+      }
+    };
     document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.addEventListener("click", async () => {
-      const st = b.dataset.st!; await upd({ status: st }); const other = owner ? k.providerId : k.customerId; if (other) notify(other, `Task "${k.title}" is now: ${en(st)}`, `টাস্ক "${k.title}" এখন: ${bn(st)}`);
+      const st = b.dataset.st!;
+      if (!(await upd({ status: st }))) return;
+      const other = owner ? k.providerId : k.customerId;
+      if (other) notify(other, `Task "${k.title}" is now: ${en(st)}`, `টাস্ক "${k.title}" এখন: ${bn(st)}`, "task", id);
+      reload();
     }));
     document.querySelectorAll<HTMLElement>("[data-sel]").forEach((b) => b.addEventListener("click", async () => {
-      const a = apps[+b.dataset.sel!]; await upd({ providerId: a.providerId, providerName: a.providerName, status: "assigned" });
-      await updateDoc(doc(db, "taskApplications", a.id), { status: "selected" }).catch(() => {}); notify(a.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`);
+      const application = apps[+b.dataset.sel!];
+      try {
+        await updateDoc(doc(db, "tasks", id), {
+          providerId: application.providerId,
+          providerName: application.providerName,
+          status: "assigned",
+          updatedAt: serverTimestamp()
+        });
+        await updateDoc(doc(db, "taskApplications", application.id), { status: "selected" });
+        notify(application.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`, "task", id);
+        reload();
+      } catch {
+        toast("error");
+      }
     }));
     $("#bp")?.addEventListener("click", async () => { await addRole("task_provider"); });
     $<HTMLFormElement>("#ap")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
-      notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`); toast(t("applied")); reload();
+      notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`, "taskApplication", `${id}_${S.user!.uid}`); toast(t("applied")); reload();
     });
   } };
 }
