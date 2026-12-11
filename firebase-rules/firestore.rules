@@ -522,6 +522,9 @@ service cloud.firestore {
           request.auth.uid + '_service_provider'
         ]);
 
+      // Only administrators may enumerate requests; users may read their own known request IDs.
+      allow list: if isAdmin();
+
       allow update: if (
           isAdmin()
           && resource.data.status == 'pending'
