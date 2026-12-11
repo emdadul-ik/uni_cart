@@ -3,7 +3,7 @@ import { db } from "../../core/firebase";
 import { getLang, setLang, t } from "../../core/i18n";
 import { S, hasRole, refresh } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
-import { removePublicImage, uploadPublicImage } from "../../core/storage";
+import { uploadPublicImage } from "../../core/storage";
 
 const shrink = (f: File) => new Promise<Blob>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
@@ -42,21 +42,17 @@ export function profilePage() {
   bind() {
     $<HTMLFormElement>("#pf").addEventListener("submit", async (e) => {
       e.preventDefault();
-      let pendingPhotoURL: string | undefined;
       try {
         const data: Record<string, string> = { fullName: $<HTMLInputElement>("#fn").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), preferredLanguage: $<HTMLSelectElement>("#lg2").value };
         const pic = $<HTMLInputElement>("#pph").files?.[0];
         if (pic) {
           if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) { toast("JPG, PNG or WebP, under 3 MB"); return; }
           data.photoURL = await uploadPublicImage("profiles", S.user!.uid, await shrink(pic), "profile.jpg");
-          pendingPhotoURL = data.photoURL;
         }
         await updateDoc(doc(db, "users", S.user!.uid), { ...data, updatedAt: serverTimestamp() });
-        pendingPhotoURL = undefined;
         if (S.profile) Object.assign(S.profile, data);
         setLang(data.preferredLanguage as "en" | "bn"); toast(t("saved")); refresh();
       } catch (error) {
-        if (pendingPhotoURL) await removePublicImage(pendingPhotoURL);
         toast(error instanceof Error ? error.message : "error");
       }
     });
