@@ -2,7 +2,7 @@ import { collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestam
 import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { $, esc, toast } from "../../core/ui";
-import { addToCart, changeQty, clearCart, getCart } from "./cart.service";
+import { addToCart, changeQty, clearCart, getCart, updateCartDetails } from "./cart.service";
 import { S } from "../../core/state";
 import { rt } from "../reports/report.page";
 import { reviewsBlock } from "../reviews/review.page";
@@ -104,6 +104,22 @@ export function cartPage() {
               item.qty < 1 || item.qty > 20) throw new Error("product_unavailable");
           return { item, product };
         }));
+
+        const refreshedDetails = verified.map(({ item, product }) => ({
+          id: item.id,
+          name: product.name,
+          price: product.price,
+          imageURL: typeof product.imageURL === "string" ? product.imageURL : "",
+          sellerId: product.sellerId
+        }));
+        const cartNeedsReview = verified.some(({ item, product }) =>
+          item.name !== product.name || item.price !== product.price || item.sellerId !== product.sellerId
+        );
+        if (cartNeedsReview) {
+          updateCartDetails(refreshedDetails);
+          toast(t("cart_prices_updated"));
+          return;
+        }
 
         // A batch prevents partial checkout if any order write is rejected.
         const batch = writeBatch(db);
