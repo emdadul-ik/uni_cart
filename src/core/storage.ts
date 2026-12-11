@@ -16,7 +16,7 @@ export async function uploadPublicImage(
   const imageRef = ref(storage, `${folder}/${uid}/${fileName}`);
   await uploadBytes(imageRef, blob, {
     contentType: blob.type,
-    cacheControl: "public,max-age=31536000"
+    cacheControl: folder === "profiles" ? "private,no-cache,max-age=0" : "public,max-age=31536000"
   });
   return getDownloadURL(imageRef);
 }
