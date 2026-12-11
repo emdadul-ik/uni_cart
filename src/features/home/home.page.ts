@@ -30,7 +30,7 @@ export async function homePage() {
   const ps = await featured();
   const prods = ps.length
     ? ps.map((p) => `<div class="card !p-3">${p.imageURL ? `<img src="${esc(p.imageURL)}" alt="${esc(p.name)}" class="aspect-[4/3] w-full rounded-xl object-cover" loading="lazy">` : '<div class="aspect-[4/3] rounded-xl bg-slate-100"></div>'}
-      <div class="mt-3 text-xs font-semibold text-mart">${esc(p.category || "")}</div><div class="font-semibold">${esc(p.name)}</div><div class="text-lg font-extrabold">৳${p.price}</div></div>`).join("")
+      <div class="mt-3 text-xs font-semibold text-mart">${esc(p.category || "")}</div><div class="font-semibold">${esc(p.name)}</div><div class="text-lg font-extrabold">৳${typeof p.price === "number" && Number.isFinite(p.price) ? p.price : 0}</div></div>`).join("")
     : `<p class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">${t("feat_empty")}</p>`;
     return { html: `
   <section class="bg-navy text-white"><div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
