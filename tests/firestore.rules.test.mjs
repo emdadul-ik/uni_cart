@@ -197,6 +197,32 @@ test("a customer can request a role, but the role is not granted immediately", a
   assert.deepEqual(profileSnap.data().roles, ["customer"]);
 });
 
+test("only an admin can approve a privileged role request", async () => {
+  const buyerDb = asUser("buyer");
+  await assertSucceeds(setDoc(doc(buyerDb, "roleRequests", "buyer_seller"), {
+    uid: "buyer",
+    role: "seller",
+    status: "pending",
+    createdAt: serverTimestamp()
+  }));
+
+  const adminDb = asUser("admin");
+  const batch = writeBatch(adminDb);
+  batch.update(doc(adminDb, "users", "buyer"), {
+    roles: arrayUnion("seller"),
+    updatedAt: serverTimestamp()
+  });
+  batch.update(doc(adminDb, "roleRequests", "buyer_seller"), {
+    status: "approved",
+    reviewedBy: "admin",
+    reviewedAt: serverTimestamp()
+  });
+  await assertSucceeds(batch.commit());
+
+  const updated = await getDoc(doc(buyerDb, "users", "buyer"));
+  assert.deepEqual(updated.data().roles, ["customer", "seller"]);
+});
+
 test("a customer cannot place an order with a forged local price", async () => {
   const db = asUser("buyer");
   await assertFails(setDoc(doc(db, "orders", "fake-price"), {
@@ -322,6 +348,13 @@ test("task assignment and application selection succeed atomically", async () =>
   await assertSucceeds(setDoc(doc(providerDb, "taskApplications", "task-1_provider"), application));
 
   const buyerDb = asUser("buyer");
+  await assertFails(updateDoc(doc(buyerDb, "tasks", "task-1"), {
+    providerId: "provider",
+    providerName: "Provider",
+    status: "assigned",
+    updatedAt: serverTimestamp()
+  }));
+
   const batch = writeBatch(buyerDb);
   batch.update(doc(buyerDb, "tasks", "task-1"), {
     providerId: "provider",
