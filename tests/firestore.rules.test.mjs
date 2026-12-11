@@ -85,6 +85,7 @@ beforeEach(async () => {
       setDoc(doc(db, "users", "buyer"), profile("buyer", "Buyer")),
       setDoc(doc(db, "users", "seller"), profile("seller", "Seller", ["customer", "seller"])),
       setDoc(doc(db, "users", "provider"), profile("provider", "Provider", ["customer", "task_provider"])),
+      setDoc(doc(db, "users", "provider2"), profile("provider2", "Provider 2", ["customer", "task_provider"])),
       setDoc(doc(db, "users", "partner"), profile("partner", "Partner", ["customer", "delivery_partner"])),
       setDoc(doc(db, "users", "admin"), profile("admin", "Admin", ["admin"])),
       setDoc(doc(db, "users", "other"), profile("other", "Other")),
@@ -425,6 +426,43 @@ test("task assignment and application selection succeed atomically", async () =>
   });
   batch.update(doc(buyerDb, "taskApplications", "task-1_provider"), { status: "selected" });
   await assertSucceeds(batch.commit());
+});
+
+test("seller can submit an idempotent order status update", async () => {
+  const db = asUser("seller");
+  await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), { status: "placed" }));
+});
+
+test("task selection marks the chosen application and rejects other pending applications atomically", async () => {
+  const providerDb = asUser("provider");
+  const provider2Db = asUser("provider2");
+  const application = (providerId, providerName) => ({
+    taskId: "task-1",
+    taskTitle: "Carry books",
+    customerId: "buyer",
+    providerId,
+    providerName,
+    message: "I can help.",
+    status: "pending",
+    createdAt: serverTimestamp()
+  });
+  await assertSucceeds(setDoc(doc(providerDb, "taskApplications", "task-1_provider"), application("provider", "Provider")));
+  await assertSucceeds(setDoc(doc(provider2Db, "taskApplications", "task-1_provider2"), application("provider2", "Provider 2")));
+
+  const buyerDb = asUser("buyer");
+  const batch = writeBatch(buyerDb);
+  batch.update(doc(buyerDb, "tasks", "task-1"), {
+    providerId: "provider",
+    providerName: "Provider",
+    status: "assigned",
+    updatedAt: serverTimestamp()
+  });
+  batch.update(doc(buyerDb, "taskApplications", "task-1_provider"), { status: "selected" });
+  batch.update(doc(buyerDb, "taskApplications", "task-1_provider2"), { status: "rejected" });
+  await assertSucceeds(batch.commit());
+
+  const rejected = await getDoc(doc(provider2Db, "taskApplications", "task-1_provider2"));
+  assert.equal(rejected.data().status, "rejected");
 });
 
 test("a customer cannot create a review before the order is delivered", async () => {
