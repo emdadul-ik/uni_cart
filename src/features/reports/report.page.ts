@@ -30,8 +30,11 @@ const REASONS = ["bad", "wrong", "fake", "scam", "other"];
 const shrink = (f: File) => new Promise<string>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
   r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
-    const k = Math.min(1, 800 / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.7)); }; i.src = r.result as string; };
+    const k = Math.min(1, 600 / Math.max(i.width, i.height)), c = document.createElement("canvas");
+    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
+    const encoded = c.toDataURL("image/jpeg", 0.55);
+    if (encoded.length > 450000) { no(new Error("evidence_image_too_large")); return; }
+    ok(encoded); }; i.src = r.result as string; };
   r.readAsDataURL(f);
 });
 const message = (text: string) => ({ html: `${banner(rt("title"), rt("sub"), "bg-red-600")}<section class="mx-auto max-w-xl px-4 py-16 text-center"><p>${text}</p><a class="btn btn-primary mt-6" href="#/unimart">UniMart</a></section>` });
@@ -73,8 +76,8 @@ export const reportRow = (r: Report) => `<div class="card"><div class="flex flex
   <p class="mt-1 text-sm text-slate-500">${rt("seller")}: ${esc(r.sellerName)} · ${rt("by")}: ${esc(r.reporterName)}</p>
   <p class="mt-2 font-semibold">${rt("r_" + r.reason)}</p><p class="whitespace-pre-line text-slate-700">${esc(r.details)}</p>
   <div class="mt-3 flex flex-wrap gap-2">${(r.evidence || []).map((src) => `<img src="${esc(src)}" alt="" class="h-40 w-40 rounded-lg object-cover">`).join("")}</div>
-  ${r.status === "open" ? `<input data-note="${r.id}" class="input mt-3" maxlength="200" placeholder="${rt("note")}"><div class="mt-3 flex flex-wrap gap-2">
-    <button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-dismiss" data-id="${r.id}">${rt("dismiss")}</button><button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-warn" data-id="${r.id}">${rt("warn")}</button>
+  ${r.status === "open" ? `<input data-note="${esc(r.id)}" class="input mt-3" maxlength="200" placeholder="${rt("note")}"><div class="mt-3 flex flex-wrap gap-2">
+    <button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-dismiss" data-id="${esc(r.id)}">${rt("dismiss")}</button><button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-warn" data-id="${r.id}">${rt("warn")}</button>
     <button class="btn btn-primary bg-red-600 !py-1.5 text-sm hover:bg-red-700" data-act="rp-remove" data-id="${r.id}">${rt("remove")}</button></div>` : r.adminNote ? `<p class="mt-2 text-sm text-slate-500">${esc(r.adminNote)}</p>` : ""}</div>`;
 
 export async function adminReportAction(act: string, id: string, reports: Report[], note: string) {
