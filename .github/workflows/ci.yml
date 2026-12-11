@@ -23,6 +23,29 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Diagnose high-severity dependency advisories
+        shell: bash
+        run: |
+          npm audit --json > audit-report.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("audit-report.json", "utf8"));
+          console.log("NPM_AUDIT_SUMMARY", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            if (["high", "critical"].includes(item.severity)) {
+              console.log("NPM_AUDIT_FINDING", JSON.stringify({
+                name,
+                severity: item.severity,
+                isDirect: item.isDirect,
+                range: item.range,
+                via: (item.via ?? []).map((entry) => typeof entry === "string"
+                  ? entry
+                  : { name: entry.name, title: entry.title, url: entry.url, range: entry.range }),
+                fixAvailable: item.fixAvailable
+              }));
+            }
+          }
+          NODE
       - run: npm run typecheck
       - run: npm run build
 
