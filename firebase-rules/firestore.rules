@@ -129,8 +129,7 @@ service cloud.firestore {
     }
 
     function validOrderTransition(oldStatus, newStatus) {
-      return oldStatus == newStatus
-        || (oldStatus == 'placed' && newStatus in ['confirmed', 'cancelled'])
+      return (oldStatus == 'placed' && newStatus in ['confirmed', 'cancelled'])
         || (oldStatus == 'confirmed' && newStatus in ['preparing', 'cancelled'])
         || (oldStatus == 'preparing' && newStatus in ['out', 'cancelled'])
         || (oldStatus == 'out' && newStatus == 'delivered');
@@ -257,17 +256,37 @@ service cloud.firestore {
         && data.sender is map
         && data.sender.keys().hasOnly(['name', 'phone'])
         && data.sender.name is string
+        && data.sender.name.size() > 0
+        && data.sender.name.size() <= 60
         && data.sender.phone is string
+        && data.sender.phone.size() > 0
+        && data.sender.phone.size() <= 30
         && data.receiver is map
         && data.receiver.keys().hasOnly(['name', 'phone'])
         && data.receiver.name is string
+        && data.receiver.name.size() > 0
+        && data.receiver.name.size() <= 60
         && data.receiver.phone is string
+        && data.receiver.phone.size() > 0
+        && data.receiver.phone.size() <= 30
         && data.pickupLocation is map
         && data.pickupLocation.keys().hasOnly(['text', 'lat', 'lng'])
         && data.pickupLocation.text is string
+        && data.pickupLocation.text.size() > 0
+        && data.pickupLocation.text.size() <= 80
+        && ((data.pickupLocation.lat == null && data.pickupLocation.lng == null)
+          || (data.pickupLocation.lat is number && data.pickupLocation.lng is number
+            && data.pickupLocation.lat >= -90 && data.pickupLocation.lat <= 90
+            && data.pickupLocation.lng >= -180 && data.pickupLocation.lng <= 180))
         && data.destination is map
         && data.destination.keys().hasOnly(['text', 'lat', 'lng'])
         && data.destination.text is string
+        && data.destination.text.size() > 0
+        && data.destination.text.size() <= 80
+        && ((data.destination.lat == null && data.destination.lng == null)
+          || (data.destination.lat is number && data.destination.lng is number
+            && data.destination.lat >= -90 && data.destination.lat <= 90
+            && data.destination.lng >= -180 && data.destination.lng <= 180))
         && data.parcelDetails is map
         && data.parcelDetails.keys().hasOnly(['type', 'size', 'description', 'instructions'])
         && data.parcelDetails.type in ['documents', 'food', 'package', 'other']
@@ -289,6 +308,7 @@ service cloud.firestore {
       let history = request.resource.data.statusHistory;
       return history is list
         && history.size() == resource.data.statusHistory.size() + 1
+        && history.toSet().hasAll(resource.data.statusHistory.toSet())
         && history[history.size() - 1] is map
         && history[history.size() - 1].status == nextStatus
         && history[history.size() - 1].at is number;
@@ -446,7 +466,7 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp;
 
       allow read: if signed()
-        && (resource.data.uid == request.auth.uid || isAdmin());
+        && (resource == null || resource.data.uid == request.auth.uid || isAdmin());
 
       allow update: if (
           isAdmin()
