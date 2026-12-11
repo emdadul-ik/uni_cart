@@ -137,7 +137,7 @@ export async function deliveriesPage() {
   bind() {
 
     const push = async (id: string, status: string, cid: string, extra: object = {}) => {
-      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra }); notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`); reload(); } catch { toast("error"); }
+      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra }); if (status !== "cancelled") notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`, "delivery", id); reload(); } catch { toast("error"); }
     };
     $<HTMLFormElement>("#tr").addEventListener("submit", (e) => { e.preventDefault(); trackId = $<HTMLInputElement>("#tid").value.trim(); reload(); });
     document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b.dataset.cancel!, "cancelled", b.dataset.cid!)));
