@@ -88,6 +88,7 @@ beforeEach(async () => {
       setDoc(doc(db, "users", "partner"), profile("partner", "Partner", ["customer", "delivery_partner"])),
       setDoc(doc(db, "users", "admin"), profile("admin", "Admin", ["admin"])),
       setDoc(doc(db, "users", "other"), profile("other", "Other")),
+      setDoc(doc(db, "users", "suspended"), profile("suspended", "Suspended", ["customer", "seller"], true)),
       setDoc(doc(db, "products", "p1"), product("seller", "Rice", 100)),
       setDoc(doc(db, "products", "p2"), product("seller", "Oil", 200)),
       setDoc(doc(db, "orders", "order-pending"), order("placed", "p1", 100)),
@@ -186,6 +187,14 @@ test("only approved sellers can create product documents", async () => {
 
   const sellerDb = asUser("seller");
   await assertSucceeds(setDoc(doc(sellerDb, "products", "seller-product"), product("seller")));
+});
+
+test("suspended sellers cannot create marketplace products", async () => {
+  const db = asUser("suspended");
+  await assertFails(setDoc(doc(db, "products", "suspended-product"), {
+    ...product("suspended"),
+    sellerName: "Suspended"
+  }));
 });
 
 test("customers cannot change their own privileged roles", async () => {
