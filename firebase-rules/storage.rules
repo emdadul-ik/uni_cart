@@ -16,6 +16,15 @@ service firebase.storage {
         && user.get('suspended', false) == false;
     }
 
+    function approvedSeller() {
+      let user = firestore.get(userPath(request.auth.uid)).data;
+      return signedIn()
+        && user.uid == request.auth.uid
+        && user.get('suspended', false) == false
+        && user.roles is list
+        && 'seller' in user.roles;
+    }
+
     function validImageUpload() {
       return request.resource != null
         && request.resource.size > 0
@@ -27,7 +36,7 @@ service firebase.storage {
       // Product photos are public; uploads and deletes are limited to the owner's UID folder.
       // Firestore product-document rules separately require the approved seller role.
       allow read: if true;
-      allow create, update: if activeUser()
+      allow create, update: if approvedSeller()
         && request.auth.uid == sellerId
         && validImageUpload();
       allow delete: if activeUser()
