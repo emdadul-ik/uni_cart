@@ -66,5 +66,5 @@ let lang: Lang = (localStorage.getItem("lang") as Lang) || "en";
 document.documentElement.lang = lang;
 export const getLang = () => lang;
 
-export const t = (k: string) => (D[k] ? D[k][lang === "en" ? 0 : 1] : k);
+export const t = (k: string) => D[k] ? D[k][lang === "en" ? 0 : 1] : k.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '" ': "&quot;" }[c]!));
 export function setLang(l: Lang) { lang = l; localStorage.setItem("lang", l); document.documentElement.lang = l; }
