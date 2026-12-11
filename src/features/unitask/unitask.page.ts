@@ -121,5 +121,5 @@ export async function myTasksPage() {
   const sort = (a: Task, b: Task) => ts(b.createdAt) - ts(a.createdAt);
   const sec = (title: string, body: string) => `<h2 class="mt-8 text-xl font-bold first:mt-0">${title}</h2><div class="mt-3 grid gap-3 sm:grid-cols-2">${body || `<p class="text-slate-500">${t("no_tasks")}</p>`}</div>`;
   return { html: `<section class="mx-auto max-w-5xl px-4 py-10">${sec(t("tasks_posted"), docs<Task>(posted).sort(sort).map(card).join(""))}${sec(t("tasks_assigned"), docs<Task>(assigned).sort(sort).map(card).join(""))}
-    ${sec(t("my_apps"), docs<App>(apps).map((a) => `<a href="#/task?id=${a.taskId}" class="card block"><b>${esc(a.taskTitle)}</b><p class="text-sm text-slate-500">${a.status}</p></a>`).join(""))}</section>` };
+    ${sec(t("my_apps"), docs<App>(apps).map((a) => `<a href="#/task?id=${a.taskId}" class="card block"><b>${esc(a.taskTitle)}</b><p class="text-sm text-slate-500">${esc(a.status)}</p></a>`).join(""))}</section>` };
 }
