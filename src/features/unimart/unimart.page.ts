@@ -31,7 +31,7 @@ const card = (p: Product) => `<div class="card flex flex-col !p-3">${img(p)}
   <div class="mt-1 font-semibold">${esc(p.name)}</div>
   <div class="text-xs text-slate-500">${t("sold_by")} ${esc(p.sellerName || "")}${p.category === CATS[6] ? ` · ${t("cn_" + (p.condition || "good"))}` : ""}</div>
   <div class="mt-1 text-lg font-extrabold">${money(p.price)}</div>
-  <div class="mt-auto flex gap-2 pt-3"><a href="#/product?id=${p.id}" class="btn btn-ghost !px-3 !py-2 flex-1 text-sm">${t("details")}</a><button data-add="${p.id}" class="btn btn-primary !px-3 !py-2 flex-1 text-sm" ${p.available ? "" : "disabled"}>${t("add_cart")}</button></div></div>`;
+  <div class="mt-auto flex gap-2 pt-3"><a href="#/product?id=${encodeURIComponent(p.id)}" class="btn btn-ghost !px-3 !py-2 flex-1 text-sm">${t("details")}</a><button data-add="${esc(p.id)}" class="btn btn-primary !px-3 !py-2 flex-1 text-sm" ${p.available ? "" : "disabled"}>${t("add_cart")}</button></div></div>`;
 
 function bindAdd(list: Product[]) {
   document.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => b.addEventListener("click", () => {
@@ -70,7 +70,7 @@ export async function productPage(id: string) {
     <p class="mt-2 ${pr.available ? "text-deliver" : "text-red-600"} font-semibold">${t(pr.available ? "in_stock" : "out_stock")}</p>
     <dl class="mt-4 grid gap-1 text-sm"><div><dt class="inline font-semibold">${t("sold_by")}:</dt> <dd class="inline">${esc(pr.sellerName || "")}</dd></div>${pr.category === CATS[6] ? `<div><dt class="inline font-semibold">${t("cond")}:</dt> <dd class="inline">${t("cn_" + (pr.condition || "good"))}</dd></div>` : ""}</dl>
     <h3 class="mt-5 font-bold">${t("desc")}</h3><p class="mt-1 whitespace-pre-line text-slate-600">${esc(pr.description || "")}</p>
-    <button id="ad" class="btn btn-primary mt-6" ${pr.available ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${pr.id}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
+    <button id="ad" class="btn btn-primary mt-6" ${pr.available ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${encodeURIComponent(pr.id)}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
   bind() { $("#ad").addEventListener("click", () => { toast(addToCart(pr) ? t("added") : "Cart limit reached: 15 different products."); }); rv.bind(); } };
 }
 export function cartPage() {
