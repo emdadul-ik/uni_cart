@@ -17,7 +17,7 @@ This document records work that must be completed before treating UniCart as pro
 1. **Checkout and stock:** Add a trusted server endpoint/Cloud Function that re-reads product price and availability, checks stock, reserves/decrements inventory transactionally, and creates orders. The current Firestore rules prevent price tampering, but there is no stock-count/reservation model yet.
 2. **Notifications:** Move notification creation to server-side triggers for order, task, delivery, review and report events. Current client writes are restricted to an existing source record, matching actor/recipient, current state and a deterministic per-event document ID; server-side creation is still preferable for canonical message content and abuse/rate controls.
 3. **Account deletion:** Implement an Admin SDK callable function that deletes the Firebase Authentication account, profile, private records and owned Storage objects. The UI action that deleted only the Firestore profile is intentionally disabled.
-4. **Admin Storage cleanup:** Add a trusted function for deleting sellers' product images when an admin removes a product or report.
+4. **Admin Storage cleanup:** Admins can now delete product images under the scoped Storage rule; verify this via the current Storage emulator test.
 5. **Delivery pricing:** If fees should depend on route distance, calculate the route and price on a trusted backend. Current published prices remain fixed by parcel size (small/medium/large).
 
 ## Data migration and compatibility
