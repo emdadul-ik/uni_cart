@@ -284,15 +284,22 @@ test("notification recipients cannot be forged by unrelated users", async () => 
 
 test("a seller can send an order notification to the order's customer", async () => {
   const db = asUser("seller");
-  await assertSucceeds(setDoc(doc(db, "notifications", "order-update"), {
+  const notification = {
     userId: "buyer",
     actorId: "seller",
     sourceType: "order",
     sourceId: "order-pending",
-    text: "Order confirmed",
-    textBn: "অর্ডার নিশ্চিত",
+    eventKey: "placed",
+    text: "Order placed",
+    textBn: "অর্ডার হয়েছে",
     read: false,
     createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(db, "notifications", "order_order-pending_buyer_placed"), notification));
+  await assertFails(setDoc(doc(db, "notifications", "forged-second-notification"), notification));
+  await assertFails(setDoc(doc(db, "notifications", "order_order-pending_buyer_placed"), {
+    ...notification,
+    text: "A second arbitrary message"
   }));
 });
 
