@@ -89,7 +89,8 @@ beforeEach(async () => {
       setDoc(doc(db, "deliveries", "delivery-open"), {
         customerId: "buyer",
         deliveryPartnerId: null,
-        status: "booked"
+        status: "booked",
+        statusHistory: [{ status: "booked", at: Date.now() }]
       }),
       setDoc(doc(db, "deliveries", "delivery-other"), {
         customerId: "other",
