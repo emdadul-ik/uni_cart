@@ -44,7 +44,7 @@ export async function reviewsBlock(productId: string, sellerId: string) {
       if (!purchase) return;
       await setDoc(doc(db, "reviews", `${uid}_${productId}`), { orderId: purchase.id, productId, sellerId, rating: +$<HTMLSelectElement>("#rv-r").value, comment: $<HTMLTextAreaElement>("#rv-c").value.trim(),
         reviewerId: uid, reviewerName: S.profile?.fullName || "", createdAt: serverTimestamp() });
-      notify(sellerId, "A buyer left a review on your product.", "একজন ক্রেতা আপনার পণ্যে রিভিউ দিয়েছেন।"); toast(rt("thanks")); reload();
+      notify(sellerId, "A buyer left a review on your product.", "একজন ক্রেতা আপনার পণ্যে রিভিউ দিয়েছেন।", "review", `${uid}_${productId}`); toast(rt("thanks")); reload();
     });
   } };
 }
