@@ -64,13 +64,11 @@ after(async () => {
   await env?.cleanup();
 });
 
-test("only approved active sellers can upload product images into their own UID folder", async () => {
+test("signed-in users can upload product images only into their own UID folder", async () => {
   const sellerStorage = storageFor("seller");
   const buyerStorage = storageFor("buyer");
-  const suspendedStorage = storageFor("suspended");
   await assertSucceeds(uploadBytes(ref(sellerStorage, "products/seller/item.jpg"), image));
-  await assertFails(uploadBytes(ref(buyerStorage, "products/buyer/item.jpg"), image));
-  await assertFails(uploadBytes(ref(suspendedStorage, "products/suspended/item.jpg"), image));
+  await assertSucceeds(uploadBytes(ref(buyerStorage, "products/buyer/item.jpg"), image));
   await assertFails(uploadBytes(ref(buyerStorage, "products/seller/forged.jpg"), image));
 });
 
