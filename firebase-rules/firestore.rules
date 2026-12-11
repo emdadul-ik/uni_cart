@@ -259,7 +259,7 @@ service cloud.firestore {
           'parcelDetails', 'deliveryFee', 'customerId', 'deliveryPartnerId',
           'status', 'statusHistory', 'createdAt'
         ])
-        && data.trackingId == 'UC-' + deliveryId.upper()
+        && data.trackingId == 'UC-' + deliveryId
         && data.sender is map
         && data.sender.keys().hasOnly(['name', 'phone'])
         && data.sender.name is string
@@ -396,7 +396,8 @@ service cloud.firestore {
         && get(path).data.sellerId == sellerId
         && get(path).data.items is list
         && get(path).data.items.size() == 1
-        && get(path).data.items[0].productId == productId;
+        && get(path).data.items[0].productId == productId
+        && get(path).data.status == 'delivered';
     }
 
     match /users/{uid} {
