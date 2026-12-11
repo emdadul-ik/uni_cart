@@ -139,7 +139,8 @@ service cloud.firestore {
     }
 
     function validOrderTransition(oldStatus, newStatus) {
-      return (oldStatus == 'placed' && newStatus in ['confirmed', 'cancelled'])
+      return oldStatus == newStatus
+        || (oldStatus == 'placed' && newStatus in ['confirmed', 'cancelled'])
         || (oldStatus == 'confirmed' && newStatus in ['preparing', 'cancelled'])
         || (oldStatus == 'preparing' && newStatus in ['out', 'cancelled'])
         || (oldStatus == 'out' && newStatus == 'delivered');
@@ -637,12 +638,15 @@ service cloud.firestore {
       allow update: if active()
         && resource.data.customerId == request.auth.uid
         && resource.data.status == 'pending'
-        && request.resource.data.status == 'selected'
+        && request.resource.data.status in ['selected', 'rejected']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && exists(/databases/$(database)/documents/tasks/$(resource.data.taskId))
         && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.customerId == request.auth.uid
-        && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.providerId == resource.data.providerId
-        && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.status == 'assigned';
+        && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.status == 'assigned'
+        && ((request.resource.data.status == 'selected'
+              && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.providerId == resource.data.providerId)
+          || (request.resource.data.status == 'rejected'
+              && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.providerId != resource.data.providerId));
 
       allow delete: if isAdmin();
     }
