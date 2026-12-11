@@ -45,7 +45,8 @@ service firebase.storage {
     }
 
     match /profiles/{uid}/{fileName} {
-      allow read: if true;
+      allow read: if activeUser()
+        && (request.auth.uid == uid || isAdmin());
       allow create, update: if activeUser()
         && request.auth.uid == uid
         && validImageUpload();
