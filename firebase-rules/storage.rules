@@ -10,9 +10,10 @@ service firebase.storage {
     }
 
     function activeUser() {
+      let user = firestore.get(userPath(request.auth.uid)).data;
       return signedIn()
-        && firestore.exists(userPath(request.auth.uid))
-        && !firestore.get(userPath(request.auth.uid)).data.get('suspended', false);
+        && user.uid == request.auth.uid
+        && user.get('suspended', false) == false;
     }
 
     function validImageUpload() {
