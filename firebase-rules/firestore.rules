@@ -276,9 +276,10 @@ service cloud.firestore {
         && data.parcelSize in ['small', 'medium', 'large']
         && data.deliveryFee == deliveryFee(data.parcelSize)
         && data.pickupSummary is string
-        && data.pickupSummary.size() <= 60
+        && data.pickupSummary.size() <= 24
         && data.destinationSummary is string
-        && data.destinationSummary.size() <= 60
+        && data.destinationSummary.size() <= 24
+        && getAfter(/databases/$(database)/documents/deliveryPrivate/$(deliveryId)).data.customerId == request.auth.uid
         && data.createdAt is timestamp;
     }
 
@@ -338,6 +339,9 @@ service cloud.firestore {
         && data.parcelDetails.description.size() <= 120
         && data.parcelDetails.instructions is string
         && data.parcelDetails.instructions.size() <= 160
+        && getAfter(parent).data.parcelType == data.parcelDetails.type
+        && getAfter(parent).data.parcelSize == data.parcelDetails.size
+        && getAfter(parent).data.partnerVisible == true
         && data.createdAt is timestamp;
     }
 
