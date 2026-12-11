@@ -12,11 +12,20 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
 
+    function isApprovedSeller() {
+      let userPath = /databases/(default)/documents/users/$(request.auth.uid);
+      let user = firestore.get(userPath).data;
+      return signedIn()
+        && firestore.exists(userPath)
+        && user.roles is list
+        && 'seller' in user.roles
+        && !user.get('suspended', false);
+    }
+
     match /products/{sellerId}/{fileName} {
-      // Product photos are public; each account can write only within its own UID folder.
-      // Firestore product-document rules independently require the approved seller role.
+      // Product photos are public; uploads require an approved, active seller account.
       allow read: if true;
-      allow create, update: if signedIn()
+      allow create, update: if isApprovedSeller()
         && request.auth.uid == sellerId
         && validImageUpload();
       allow delete: if signedIn()
