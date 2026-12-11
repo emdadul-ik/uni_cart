@@ -10,7 +10,7 @@ import { reviewsBlock } from "../reviews/review.page";
 export type Product = { id: string; name: string; description: string; price: number; category: string; imageURL: string; sellerId: string; sellerName: string; condition: string; available: boolean };
 export const CATS = ["Groceries", "Food & Snacks", "Beverages", "Personal Care", "Stationery", "Daily Essentials", "Second-Hand Products"];
 export const catLabel = (c: string) => { const i = CATS.indexOf(c); return i < 0 ? esc(c) : t("c" + i); };
-export const money = (n: number) => "৳" + n;
+export const money = (n: number) => "৳" + (typeof n === "number" && Number.isFinite(n) ? n : 0);
 let cache: { at: number; list: Product[] } | null = null;
 export const clearCache = () => { cache = null; };
 
