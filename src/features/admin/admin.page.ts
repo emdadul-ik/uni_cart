@@ -1,0 +1,60 @@
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
+import { db } from "../../core/firebase";
+import { getLang, t } from "../../core/i18n";
+import { S, hasRole } from "../../core/state";
+import { $, banner, esc, reload, toast } from "../../core/ui";
+import { money } from "../unimart/unimart.page";
+import { Report, adminReportAction, reportRow, rt } from "../reports/report.page";
+import { STATUSES as ORDER_STATUSES } from "../unimart/orders.page";
+import { DELIVERY_STEPS } from "../unidelivery/unidelivery.page";
+
+const L = (en: string, bn: string) => (getLang() === "en" ? en : bn);
+const TASK_STATUSES = ["open", "assigned", "in_progress", "completed", "cancelled"];
+
+type Row = { id: string; [k: string]: any };
+let tab = "over";
+
+const load = async (c: string): Promise<Row[]> => (await getDocs(collection(db, c)).catch(() => null))?.docs.map((d) => ({ id: d.id, ...d.data() })) ?? [];
+const select = (id: string, list: string[], cur: string, prefix: string) => `<select class="input !w-auto" data-sel="${id}">${list.map((s) => `<option value="${s}" ${s === cur ? "selected" : ""}>${t(prefix + s)}</option>`).join("")}</select>`;
+const btn = (act: string, id: string, label: string, cls = "btn-ghost") => `<button class="btn ${cls} !px-3 !py-1.5 text-sm" data-act="${act}" data-id="${id}">${label}</button>`;
+const row = (left: string, right: string) => `<div class="card flex flex-wrap items-center justify-between gap-3 !p-3"><div class="min-w-0">${left}</div><div class="flex flex-wrap items-center gap-2">${right}</div></div>`;
+
+export async function adminPage() {
+  if (!hasRole("admin")) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p>${t("not_admin")}</p></section>` };
+  const [users, products, orders, tasks, deliveries, reports] = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports"].map(load));
+  const tabs: [string, string][] = [["over", "a_over"], ["users", "a_users"], ["products", "a_products"], ["orders", "a_orders"], ["tasks", "a_tasks"], ["deliv", "a_deliv"], ["reports", "a_reports"]];
+  const card = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
+  let body = "";
+  if (tab === "over") body = `<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">${card(users.length, "total_users")}${card(products.length, "total_products")}${card(orders.length, "total_orders")}${card(tasks.filter((k) => ["open", "assigned", "in_progress"].includes(k.status)).length, "active_tasks")}${card(deliveries.length, "total_deliv")}</div>`;
+  if (tab === "users") body = `<p class="mb-3 text-sm text-slate-500">${t("del_user_note")}</p><div class="grid gap-3">${users.map((u) => { const adm = (u.roles || []).includes("admin"); return row(`<b>${esc(u.fullName || "")}</b>${u.suspended ? ` <span class="rounded-full bg-red-50 px-2 text-xs font-semibold text-red-700">${L("Suspended", "স্থগিত")}</span>` : ""}<div class="text-sm text-slate-500">${esc(u.email || "")} · ${esc((u.roles || []).join(", "))}</div>`,
+    u.id === S.user!.uid ? "" : btn(u.suspended ? "unsusp" : "susp", u.id, u.suspended ? L("Reactivate", "সক্রিয় করুন") : L("Suspend", "স্থগিত করুন")) + btn(adm ? "unadmin" : "admin", u.id, t(adm ? "remove_admin" : "make_admin")) + btn("deluser", u.id, t("delete"))); }).join("")}</div>`;
+  if (tab === "products") body = `<div class="grid gap-3">${products.map((p) => row(`<b>${esc(p.name)}</b><div class="text-sm text-slate-500">${money(p.price)} · ${esc(p.sellerName || "")}</div>`, btn("delprod", p.id, t("delete")))).join("")}</div>`;
+  if (tab === "orders") body = `<div class="grid gap-3">${orders.map((o) => row(`<b>#${o.id.slice(0, 6).toUpperCase()}</b> ${money(o.totalAmount)}<div class="text-sm text-slate-500">${esc(o.customerName || "")}</div>`, select(o.id, ORDER_STATUSES, o.status, "st_") + btn("ordst", o.id, t("update"), "btn-primary"))).join("")}</div>`;
+  if (tab === "tasks") body = `<div class="grid gap-3">${tasks.map((k) => row(`<b>${esc(k.title)}</b><div class="text-sm text-slate-500">${money(k.budget)} · ${esc(k.customerName || "")}</div>`, select(k.id, TASK_STATUSES, k.status, "ts_") + btn("taskst", k.id, t("update"), "btn-primary") + btn("deltask", k.id, t("delete")))).join("")}</div>`;
+  if (tab === "deliv") body = `<div class="grid gap-3">${deliveries.map((d) => row(`<b>${esc(d.trackingId)}</b> ${money(d.deliveryFee)}<div class="text-sm text-slate-500">${esc(d.pickupLocation?.text || "")} → ${esc(d.destination?.text || "")}</div>`, select(d.id, [...DELIVERY_STEPS, "cancelled"], d.status, "ds_") + btn("delst", d.id, t("update"), "btn-primary"))).join("")}</div>`;
+
+  if (tab === "reports") body = `<div class="grid gap-3">${(reports as unknown as Report[]).sort((a, b) => Number(b.status === "open") - Number(a.status === "open")).map(reportRow).join("") || `<p class="text-slate-500">${rt("no_reports")}</p>`}</div>`;
+  return { html: `${banner(t("admin"), "", "bg-navy")}<section class="mx-auto max-w-6xl px-4 py-8"><div class="mb-6 flex flex-wrap gap-2">${tabs.map(([k, l]) => `<button class="btn ${k === tab ? "btn-primary" : "btn-ghost"} !py-1.5 text-sm" data-tab="${k}">${l === "a_reports" ? rt("tab") : t(l)}</button>`).join("")}</div><div id="adm">${body}</div></section>`,
+  bind() {
+    document.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab!; reload(); }));
+
+    $("#adm").addEventListener("click", async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]"); if (!b) return;
+      const id = b.dataset.id!, act = b.dataset.act!, val = () => document.querySelector<HTMLSelectElement>(`[data-sel="${id}"]`)!.value;
+      try {
+        if (act === "admin") await updateDoc(doc(db, "users", id), { roles: arrayUnion("admin"), updatedAt: serverTimestamp() });
+        if (act === "unadmin") await updateDoc(doc(db, "users", id), { roles: arrayRemove("admin"), updatedAt: serverTimestamp() });
+        if (act === "susp") await updateDoc(doc(db, "users", id), { suspended: true, updatedAt: serverTimestamp() });
+        if (act === "unsusp") await updateDoc(doc(db, "users", id), { suspended: false, updatedAt: serverTimestamp() });
+        if (act === "deluser" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "users", id));
+        if (act === "delprod" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "products", id));
+        if (act === "ordst") await updateDoc(doc(db, "orders", id), { status: val() });
+        if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedAt: serverTimestamp() });
+        if (act === "deltask" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "tasks", id));
+        if (act === "delst") await updateDoc(doc(db, "deliveries", id), { status: val(), statusHistory: arrayUnion({ status: val(), at: Date.now() }) });
+        if (act.startsWith("rp-")) await adminReportAction(act, id, reports as unknown as Report[], document.querySelector<HTMLInputElement>(`[data-note="${id}"]`)?.value.trim() || "");
+        toast(t("saved")); reload();
+      } catch { toast("error"); }
+    });
+  } };
+}

@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{d}/documents {
+    function signed() { return request.auth != null; }
+    function mine(uid) { return signed() && request.auth.uid == uid; }
+    function profile() { return get(/databases/$(d)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signed() && exists(/databases/$(d)/documents/users/$(request.auth.uid)) && 'admin' in profile().roles; }
+    function active() { return signed() && exists(/databases/$(d)/documents/users/$(request.auth.uid)) && !profile().get('suspended', false); }
+    function hasRole(r) { return signed() && exists(/databases/$(d)/documents/users/$(request.auth.uid)) && r in profile().roles; }
+    function safeRoles(r) { return r is list && r.hasOnly(['customer','seller','task_provider','delivery_partner','service_provider']) && 'customer' in r; }
+
+    match /users/{uid} {
+      allow read: if mine(uid) || isAdmin();
+      allow create: if mine(uid) && request.resource.data.uid == uid && safeRoles(request.resource.data.roles) && request.resource.data.get('suspended', false) == false;
+      allow update: if (mine(uid) && request.resource.data.uid == uid && (safeRoles(request.resource.data.roles) || request.resource.data.roles == resource.data.roles) && request.resource.data.get('suspended', false) == resource.data.get('suspended', false)) || isAdmin();
+      allow delete: if isAdmin();
+    }
+    match /categories/{c} { allow read: if true; allow write: if isAdmin(); }
+    match /products/{p} {
+      allow read: if true;
+      allow create: if hasRole('seller') && active() && request.resource.data.sellerId == request.auth.uid;
+      allow update, delete: if (mine(resource.data.sellerId) && request.resource.data.sellerId == resource.data.sellerId) || isAdmin();
+    }
+    match /carts/{uid} { allow read, write: if mine(uid); }
+    match /orders/{o} {
+      allow create: if active() && request.resource.data.customerId == request.auth.uid;
+      allow read: if signed() && (resource.data.customerId == request.auth.uid || resource.data.sellerId == request.auth.uid || isAdmin());
+      allow update: if signed() && (resource.data.sellerId == request.auth.uid || isAdmin());
+    }
+    match /tasks/{t} {
+      allow read: if true;
+      allow create: if active() && request.resource.data.customerId == request.auth.uid && request.resource.data.status == 'open';
+      allow update: if isAdmin()
+        || (mine(resource.data.customerId) && request.resource.data.customerId == resource.data.customerId)
+        || (signed() && resource.data.providerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']));
+      allow delete: if mine(resource.data.customerId) || isAdmin();
+    }
+    match /taskApplications/{a} {
+      allow create: if hasRole('task_provider') && active() && request.resource.data.providerId == request.auth.uid;
+      allow read, update: if signed() && (resource.data.providerId == request.auth.uid || resource.data.customerId == request.auth.uid || isAdmin());
+    }
+    match /deliveries/{x} {
+      allow create: if active() && request.resource.data.customerId == request.auth.uid && request.resource.data.status == 'booked';
+      allow read: if signed() && (resource.data.customerId == request.auth.uid || resource.data.deliveryPartnerId == request.auth.uid || isAdmin() || hasRole('delivery_partner'));
+      allow update: if isAdmin()
+        || (mine(resource.data.customerId) && resource.data.status == 'booked' && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusHistory']))
+        || (hasRole('delivery_partner') && resource.data.deliveryPartnerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusHistory']))
+        || (hasRole('delivery_partner') && resource.data.deliveryPartnerId == null && resource.data.status == 'booked' && request.resource.data.deliveryPartnerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryPartnerId','status','statusHistory']));
+    }
+    match /notifications/{n} { allow read, update: if signed() && resource.data.userId == request.auth.uid; allow create: if signed(); allow delete: if isAdmin(); }
+    match /reviews/{r} {
+      allow read: if true;
+      allow create: if active() && request.resource.data.reviewerId == request.auth.uid
+        && r == request.auth.uid + '_' + request.resource.data.productId
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5;
+      allow delete: if isAdmin();
+    }
+    match /reports/{r} {
+      allow create: if active() && request.resource.data.reporterId == request.auth.uid
+        && r == request.auth.uid + '_' + request.resource.data.productId
+        && request.resource.data.status == 'open'
+        && request.resource.data.evidence is list && request.resource.data.evidence.size() >= 1 && request.resource.data.evidence.size() <= 2;
+      allow get: if signed() && (resource == null || resource.data.reporterId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+  }
+}

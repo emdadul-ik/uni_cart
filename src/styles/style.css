@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@theme {
+  --color-navy: #172554;
+  --color-brand: #2563EB;
+  --color-paper: #F8FAFC;
+  --color-ink: #0F172A;
+  --color-mart: #2563EB;
+  --color-task: #7C3AED;
+  --color-deliver: #16A34A;
+  --font-sans: "Inter", "Hind Siliguri", system-ui, sans-serif;
+}
+.btn { @apply inline-flex items-center justify-center rounded-xl px-5 py-2.5 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
+.btn-primary { @apply bg-brand text-white hover:bg-blue-700; }
+.btn-ghost { @apply border border-slate-300 bg-white text-ink hover:bg-slate-200; }
+.card { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
+.input { @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30; }

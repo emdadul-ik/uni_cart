@@ -1,0 +1,101 @@
+import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp } from "firebase/firestore";
+import { db } from "../../core/firebase";
+import { t } from "../../core/i18n";
+import { $, esc, toast } from "../../core/ui";
+import { addToCart, changeQty, clearCart, getCart } from "./cart.service";
+import { S } from "../../core/state";
+import { rt } from "../reports/report.page";
+import { reviewsBlock } from "../reviews/review.page";
+
+export type Product = { id: string; name: string; description: string; price: number; category: string; imageURL: string; sellerId: string; sellerName: string; condition: string; available: boolean };
+export const CATS = ["Groceries", "Food & Snacks", "Beverages", "Personal Care", "Stationery", "Daily Essentials", "Second-Hand Products"];
+export const catLabel = (c: string) => { const i = CATS.indexOf(c); return i < 0 ? esc(c) : t("c" + i); };
+export const money = (n: number) => "৳" + n;
+let cache: { at: number; list: Product[] } | null = null;
+export const clearCache = () => { cache = null; };
+
+export async function allProducts(): Promise<Product[]> {
+  if (cache && Date.now() - cache.at < 30000) return cache.list;
+  const s = await getDocs(query(collection(db, "products"), orderBy("createdAt", "desc"), limit(200)));
+  const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }));
+  cache = { at: Date.now(), list }; return list;
+}
+export const img = (p: { imageURL?: string; name: string }, c = "aspect-[4/3] w-full rounded-xl object-cover") =>
+  p.imageURL ? `<img src="${esc(p.imageURL)}" alt="${esc(p.name)}" class="${c}" loading="lazy">` : `<div class="${c} bg-slate-100"></div>`;
+
+const F = { q: "", cat: "", min: "", max: "", sort: "new" };
+const banner = (sub: string) => `<section class="bg-mart text-white"><div class="mx-auto max-w-6xl px-4 py-10"><h1 class="text-3xl font-extrabold">UniMart</h1><p class="mt-2 max-w-2xl text-blue-100">${sub}</p></div></section>`;
+
+const card = (p: Product) => `<div class="card flex flex-col !p-3">${img(p)}
+  <div class="mt-3 flex items-center justify-between text-xs"><span class="font-semibold text-mart">${catLabel(p.category)}</span><span class="${p.available ? "text-deliver" : "text-red-600"}">${t(p.available ? "in_stock" : "out_stock")}</span></div>
+  <div class="mt-1 font-semibold">${esc(p.name)}</div>
+  <div class="text-xs text-slate-500">${t("sold_by")} ${esc(p.sellerName || "")}${p.category === CATS[6] ? ` · ${t("cn_" + (p.condition || "good"))}` : ""}</div>
+  <div class="mt-1 text-lg font-extrabold">${money(p.price)}</div>
+  <div class="mt-auto flex gap-2 pt-3"><a href="#/product?id=${p.id}" class="btn btn-ghost !px-3 !py-2 flex-1 text-sm">${t("details")}</a><button data-add="${p.id}" class="btn btn-primary !px-3 !py-2 flex-1 text-sm" ${p.available ? "" : "disabled"}>${t("add_cart")}</button></div></div>`;
+
+function bindAdd(list: Product[]) {
+  document.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => b.addEventListener("click", () => {
+    const p = list.find((x) => x.id === b.dataset.add); if (p) { addToCart(p); toast(t("added")); }
+  }));
+}
+
+export async function unimartPage() {
+  const all = await allProducts().catch(() => [] as Product[]);
+  const q = F.q.toLowerCase(), min = F.min ? +F.min : 0, max = F.max ? +F.max : Infinity;
+  const list = all.filter((p) => (!F.cat || p.category === F.cat) && p.price >= min && p.price <= max && (!q || (p.name + " " + (p.description || "")).toLowerCase().includes(q)));
+  if (F.sort === "low") list.sort((a, b) => a.price - b.price); else if (F.sort === "high") list.sort((a, b) => b.price - a.price);
+  const opt = (v: string, l: string, cur: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
+  return { html: `${banner(t("um_sub"))}<section class="mx-auto max-w-6xl px-4 py-8">
+    <form id="flt" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"><input id="q" class="input lg:col-span-2" type="search" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}">
+    <select id="cat" class="input" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${CATS.map((c, i) => opt(c, t("c" + i), F.cat)).join("")}</select>
+    <input id="min" class="input" type="number" min="0" placeholder="${t("min_p")}" value="${esc(F.min)}"><input id="max" class="input" type="number" min="0" placeholder="${t("max_p")}" value="${esc(F.max)}">
+    <select id="sort" class="input">${opt("new", t("s_new"), F.sort)}${opt("low", t("s_low"), F.sort)}${opt("high", t("s_high"), F.sort)}</select>
+    <button class="btn btn-primary sm:col-span-2 lg:col-span-6">${t("apply")}</button></form>
+    <div class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<p class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">${t("no_products")}</p>`}</div></section>`,
+  bind() {
+    const apply = () => { F.q = $<HTMLInputElement>("#q").value.trim(); F.cat = $<HTMLSelectElement>("#cat").value; F.min = $<HTMLInputElement>("#min").value; F.max = $<HTMLInputElement>("#max").value; F.sort = $<HTMLSelectElement>("#sort").value; window.dispatchEvent(new HashChangeEvent("hashchange")); };
+    $<HTMLFormElement>("#flt").addEventListener("submit", (e) => { e.preventDefault(); apply(); });
+    ["cat", "sort"].forEach((id) => $("#" + id).addEventListener("change", apply));
+    bindAdd(all);
+  } };
+}
+export async function productPage(id: string) {
+  let p: Product | undefined = (await allProducts().catch(() => [] as Product[])).find((x) => x.id === id);
+  if (!p) { const s = await getDoc(doc(db, "products", id)).catch(() => null); if (s?.exists()) p = { id, ...(s.data() as Omit<Product, "id">) }; }
+  if (!p) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p>${t("no_products")}</p><a class="btn btn-primary mt-6" href="#/unimart">UniMart</a></section>` };
+  const pr = p;
+  const rv = await reviewsBlock(pr.id, pr.sellerId);
+  return { html: `${banner(t("um_sub"))}<section class="mx-auto grid max-w-5xl gap-8 px-4 py-10 md:grid-cols-2">${img(pr, "w-full rounded-2xl object-cover aspect-square")}
+    <div><div class="text-sm font-semibold text-mart">${catLabel(pr.category)}</div><h2 class="mt-1 text-3xl font-extrabold">${esc(pr.name)}</h2><div class="mt-3 text-3xl font-extrabold">${money(pr.price)}</div>
+    <p class="mt-2 ${pr.available ? "text-deliver" : "text-red-600"} font-semibold">${t(pr.available ? "in_stock" : "out_stock")}</p>
+    <dl class="mt-4 grid gap-1 text-sm"><div><dt class="inline font-semibold">${t("sold_by")}:</dt> <dd class="inline">${esc(pr.sellerName || "")}</dd></div>${pr.category === CATS[6] ? `<div><dt class="inline font-semibold">${t("cond")}:</dt> <dd class="inline">${t("cn_" + (pr.condition || "good"))}</dd></div>` : ""}</dl>
+    <h3 class="mt-5 font-bold">${t("desc")}</h3><p class="mt-1 whitespace-pre-line text-slate-600">${esc(pr.description || "")}</p>
+    <button id="ad" class="btn btn-primary mt-6" ${pr.available ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${pr.id}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
+  bind() { $("#ad").addEventListener("click", () => { addToCart(pr); toast(t("added")); }); rv.bind(); } };
+}
+export function cartPage() {
+  const c = getCart(), total = c.reduce((s, i) => s + i.price * i.qty, 0);
+  const rows = c.map((i) => `<div class="card flex items-center gap-3 !p-3">${img(i, "h-16 w-16 rounded-lg object-cover")}<div class="flex-1"><div class="font-semibold">${esc(i.name)}</div><div class="text-sm text-slate-500">${money(i.price)}</div></div>
+    <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:1" aria-label="+">+</button></div>
+    <button class="text-sm text-red-600" data-q="${i.id}:${-i.qty}">${t("remove")}</button></div>`).join("");
+  const form = S.user ? `<form id="co" class="card grid gap-3"><label class="grid gap-1 text-sm font-medium">${t("addr")}<input id="ad" class="input" required maxlength="120"></label>
+    <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" required value="${esc(S.profile?.phone || "")}"></label><p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary">${t("checkout")}</button></form>`
+    : `<div class="card"><p>${t("login_to_order")}</p><a href="#/login" class="btn btn-primary mt-3">${t("login")}</a></div>`;
+  return { html: `${banner(t("cart"))}<section class="mx-auto max-w-3xl px-4 py-8">${c.length ? `<div class="grid gap-3">${rows}</div><div class="my-5 flex justify-between text-xl font-extrabold"><span>${t("total")}</span><span>${money(total)}</span></div>${form}` : `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><p class="text-slate-500">${t("cart_empty")}</p><a href="#/unimart" class="btn btn-primary mt-4">${t("continue_shop")}</a></div>`}</section>`,
+  bind() {
+    document.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => b.addEventListener("click", () => { const [id, d] = b.dataset.q!.split(":"); changeQty(id, +d); }));
+    $<HTMLFormElement>("#co")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+
+        const by: Record<string, typeof c> = {}; c.forEach((i) => (by[i.sellerId] ??= []).push(i));
+        for (const [sid, items] of Object.entries(by)) {
+          await addDoc(collection(db, "orders"), { customerId: S.user!.uid, customerName: S.profile?.fullName || S.user!.displayName || "", sellerId: sid,
+            items: items.map((i) => ({ productId: i.id, name: i.name, price: i.price, qty: i.qty })), totalAmount: items.reduce((s, i) => s + i.price * i.qty, 0),
+            deliveryAddress: $<HTMLInputElement>("#ad").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), status: "placed", createdAt: serverTimestamp() });
+        }
+        location.hash = "#/orders"; clearCart();
+      } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
+    });
+  } };
+}

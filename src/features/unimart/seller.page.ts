@@ -1,0 +1,60 @@
+import { addDoc, arrayUnion, collection, deleteDoc, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { db } from "../../core/firebase";
+import { t } from "../../core/i18n";
+import { S, refresh } from "../../core/state";
+import { $, esc, toast } from "../../core/ui";
+import { CATS, Product, catLabel, clearCache, img, money } from "./unimart.page";
+
+let editing: Product | null = null;
+const COND = ["new", "like_new", "good", "fair"];
+const shrink = (f: File) => new Promise<string>((ok, no) => {
+  const r = new FileReader(); r.onerror = no;
+  r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
+    const k = Math.min(1, 640 / Math.max(i.width, i.height)), c = document.createElement("canvas");
+    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.75)); }; i.src = r.result as string; };
+  r.readAsDataURL(f);
+});
+
+async function upload(f: File): Promise<string> {
+  return shrink(f);
+}
+const reload = () => { clearCache(); refresh(); };
+
+export async function sellerPage() {
+  if (!S.profile?.roles.includes("seller")) {
+    return { html: `<section class="mx-auto max-w-xl px-4 py-20 text-center"><p class="text-lg">${t("seller_only")}</p><button id="bs" class="btn btn-primary mt-6">${t("become_seller")}</button></section>`,
+    bind() { $("#bs").addEventListener("click", async () => { await updateDoc(doc(db, "users", S.user!.uid), { roles: arrayUnion("seller"), updatedAt: serverTimestamp() }); S.profile!.roles.push("seller"); refresh(); }); } };
+  }
+  const s = await getDocs(query(collection(db, "products"), where("sellerId", "==", S.user!.uid)));
+  const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }));
+  const e = editing, opt = (v: string, l: string, cur?: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
+  const rows = list.map((p) => `<div class="card flex flex-wrap items-center gap-3 !p-3">${img(p, "h-16 w-16 rounded-lg object-cover")}<div class="min-w-0 flex-1"><div class="font-semibold">${esc(p.name)}</div><div class="text-sm text-slate-500">${money(p.price)} · ${catLabel(p.category)} · ${t(p.available ? "in_stock" : "out_stock")}</div></div>
+    <div class="flex gap-2 text-sm"><button class="btn btn-ghost !px-3 !py-1.5" data-tg="${p.id}">${t("toggle_av")}</button><button class="btn btn-ghost !px-3 !py-1.5" data-ed="${p.id}">${t("edit")}</button><button class="btn btn-ghost !px-3 !py-1.5 text-red-600" data-dl="${p.id}">${t("delete")}</button></div></div>`).join("");
+  return { html: `<section class="mx-auto grid max-w-6xl gap-8 px-4 py-10 lg:grid-cols-[1fr_380px]"><div><h1 class="text-2xl font-bold">${t("my_products")}</h1><div class="mt-4 grid gap-3">${rows || `<p class="text-slate-500">${t("no_my_products")}</p>`}</div></div>
+    <form id="pf" class="card grid h-fit gap-3"><h2 class="text-lg font-bold">${t(e ? "edit_product" : "add_product")}</h2>
+    <label class="grid gap-1 text-sm font-medium">${t("p_name")}<input id="pn" class="input" required maxlength="80" value="${esc(e?.name || "")}"></label>
+    <label class="grid gap-1 text-sm font-medium">${t("p_price")}<input id="pp" type="number" min="1" class="input" required value="${e?.price ?? ""}"></label>
+    <label class="grid gap-1 text-sm font-medium">${t("p_cat")}<select id="pc" class="input">${CATS.map((c, i) => opt(c, t("c" + i), e?.category)).join("")}</select></label>
+    <label class="grid gap-1 text-sm font-medium">${t("cond")}<select id="pd" class="input">${COND.map((c) => opt(c, t("cn_" + c), e?.condition || "new")).join("")}</select></label>
+    <label class="grid gap-1 text-sm font-medium">${t("desc")}<textarea id="px" class="input" rows="3" maxlength="500">${esc(e?.description || "")}</textarea></label>
+    <label class="grid gap-1 text-sm font-medium">${t("p_photo")}<input id="pi" type="file" accept="image/jpeg,image/png,image/webp" class="input" ${e ? "" : "required"}></label>
+    <p id="msg" role="alert" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
+  bind() {
+    document.querySelectorAll<HTMLElement>("[data-tg]").forEach((b) => b.addEventListener("click", async () => { const p = list.find((x) => x.id === b.dataset.tg)!; await updateDoc(doc(db, "products", p.id), { available: !p.available }); reload(); }));
+    document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
+    document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { await deleteDoc(doc(db, "products", b.dataset.dl!)); reload(); } }));
+    $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
+    $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
+      ev.preventDefault(); const file = $<HTMLInputElement>("#pi").files?.[0], msg = $("#msg"); msg.textContent = "";
+      if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { msg.textContent = t("bad_img"); return; }
+      try {
+        const imageURL = file ? await upload(file) : editing!.imageURL;
+        const data = { name: $<HTMLInputElement>("#pn").value.trim(), price: +$<HTMLInputElement>("#pp").value, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
+          description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
+        if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
+        else await addDoc(collection(db, "products"), { ...data, available: true, createdAt: serverTimestamp() });
+        editing = null; toast(t("save")); reload();
+      } catch (er) { msg.textContent = (er as { code?: string }).code || "error"; }
+    });
+  } };
+}
