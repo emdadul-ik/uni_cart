@@ -25,7 +25,7 @@ export function signupPage() {
   return { html: `<section class="mx-auto max-w-md px-4 py-14"><div class="card"><h1 class="text-2xl font-bold">${t("create_acc")}</h1><div class="mt-5">${gBtn}
     <form id="f" class="grid gap-3">${field("fn", t("full_name"), "text", 'autocomplete="name" maxlength="60"')}${field("em", t("email"), "email", 'autocomplete="email"')}${field("ph", t("phone"), "tel", 'autocomplete="tel"')}
     ${field("pw", t("password"), "password", 'minlength="6" autocomplete="new-password"')}${field("pw2", t("confirm_pw"), "password", 'minlength="6" autocomplete="new-password"')}
-    <fieldset class="grid gap-2"><legend class="text-sm font-medium">${t("also_i_want")}</legend>${roles}</fieldset>
+    <fieldset class="grid gap-2"><legend class="text-sm font-medium">${t("also_i_want")}</legend>${roles}<p class="text-xs text-slate-500">${t("role_approval_note")}</p></fieldset>
     <p id="msg" role="alert"></p><button class="btn btn-primary">${t("signup")}</button></form>
     <p class="mt-4 text-sm text-slate-600">${t("have_account")} <a class="font-semibold text-brand" href="#/login">${t("login")}</a></p></div></div></section>`,
   bind() {
