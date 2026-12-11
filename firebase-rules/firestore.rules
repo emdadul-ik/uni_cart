@@ -256,7 +256,7 @@ service cloud.firestore {
         && data.keys().hasAll([
           'trackingId', 'customerId', 'deliveryPartnerId', 'status',
           'statusHistory', 'deliveryFee', 'parcelType', 'parcelSize',
-          'pickupSummary', 'destinationSummary', 'partnerVisible', 'createdAt'
+          'pickupApprox', 'destinationApprox', 'partnerVisible', 'createdAt'
         ])
         && data.keys().hasOnly([
           'trackingId', 'customerId', 'deliveryPartnerId', 'status',
@@ -275,9 +275,9 @@ service cloud.firestore {
         && data.parcelType in ['documents', 'food', 'package', 'other']
         && data.parcelSize in ['small', 'medium', 'large']
         && data.deliveryFee == deliveryFee(data.parcelSize)
-        && data.pickupSummary is string
+        && data.pickupApprox is string
         && data.pickupSummary.size() <= 24
-        && data.destinationSummary is string
+        && data.destinationApprox is string
         && data.destinationSummary.size() <= 24
         && getAfter(/databases/$(database)/documents/deliveryPrivate/$(deliveryId)).data.customerId == request.auth.uid
         && data.createdAt is timestamp;
