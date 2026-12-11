@@ -61,7 +61,7 @@ export async function taskPage(id: string) {
   let act = "";
   if (!S.user) act = `<a class="btn btn-primary" href="#/login">${t("login_first")}</a>`;
   else if (owner) {
-    act = `<h3 class="mt-6 text-lg font-bold">${t("applicants")}</h3><div class="mt-3 grid gap-3">${apps.map((a, i) => `<div class="card flex items-center justify-between gap-3 !p-3"><div><b>${esc(a.providerName)}</b><p class="text-sm text-slate-500">${esc(a.message)}</p></div>${k.status === "open" ? `<button class="btn btn-primary" data-sel="${i}">${t("select")}</button>` : a.status === "selected" ? tbadge("assigned") : ""}</div>`).join("") || `<p class="text-slate-500">${t("no_applicants")}</p>`}</div>
+    act = `<h3 class="mt-6 text-lg font-bold">${t("applicants")}</h3><div class="mt-3 grid gap-3">${apps.map((a, i) => `<div class="card flex items-center justify-between gap-3 !p-3"><div><b>${esc(a.providerName)}</b><p class="text-sm text-slate-500">${esc(a.message)}</p></div>${k.status === "open" ? `<button class="btn btn-primary" data-sel="${i}">${t("select")}</button>` : a.status === "selected" ? tbadge("assigned") : a.status === "rejected" ? `<span class="text-xs text-slate-500">${t("ts_rejected")}</span>` : ""}</div>`).join("") || `<p class="text-slate-500">${t("no_applicants")}</p>`}</div>
       <div class="mt-5 flex flex-wrap gap-2">${k.status === "in_progress" ? stBtn("completed", t("mark_done")) : ""}${["open", "assigned", "in_progress"].includes(k.status) ? stBtn("cancelled", t("cancel_task"), "btn-ghost") : ""}</div>`;
   } else if (prov) act = k.status === "assigned" ? stBtn("in_progress", t("mark_start")) : k.status === "in_progress" ? stBtn("completed", t("mark_done")) : "";
   else if (k.status === "open") {
@@ -99,7 +99,11 @@ export async function taskPage(id: string) {
           status: "assigned",
           updatedAt: serverTimestamp()
         });
-        batch.update(doc(db, "taskApplications", application.id), { status: "selected" });
+        for (const applicant of apps) {
+          batch.update(doc(db, "taskApplications", applicant.id), {
+            status: applicant.id === application.id ? "selected" : "rejected"
+          });
+        }
         await batch.commit();
         notify(application.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`, "task", id, "assigned");
         reload();
