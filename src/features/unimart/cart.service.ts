@@ -11,7 +11,7 @@ export const getCart = (): CartItem[] => {
     const value: unknown = JSON.parse(localStorage.getItem(cartKey()) || "[]");
     if (!Array.isArray(value)) return [];
     return value.filter((item): item is CartItem =>
-      !!item && typeof item.id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(item.id) &&
+      !!item && typeof item.id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(item.id) &&
       typeof item.name === "string" &&
       typeof item.price === "number" && Number.isFinite(item.price) &&
       typeof item.sellerId === "string" &&
@@ -26,7 +26,7 @@ export const getCart = (): CartItem[] => {
 const pushCloud = (items: CartItem[]) => {
   if (S.user) {
     void setDoc(doc(db, "carts", S.user.uid), {
-      items,
+      items: items.map(({ id, qty }) => ({ productId: id, qty })),
       updatedAt: serverTimestamp()
     }).catch(() => {});
   }
@@ -53,17 +53,32 @@ export async function syncCart() {
     if (!local.length && snapshot.exists()) {
       const remote = snapshot.data().items;
       if (Array.isArray(remote)) {
-        const safe = remote.filter((item: unknown): item is CartItem =>
-          !!item && typeof item === "object" &&
-          typeof (item as CartItem).id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test((item as CartItem).id) &&
-          typeof (item as CartItem).name === "string" &&
-          typeof (item as CartItem).price === "number" &&
-          typeof (item as CartItem).sellerId === "string" &&
-          Number.isInteger((item as CartItem).qty) &&
-          (item as CartItem).qty > 0 && (item as CartItem).qty <= 20 &&
-          typeof (item as CartItem).imageURL === "string"
-        );
-        localStorage.setItem(cartKey(), JSON.stringify(safe));
+        const restored = await Promise.all(remote.slice(0, 15).map(async (raw: unknown) => {
+          if (!raw || typeof raw !== "object") return null;
+          const item = raw as { id?: string; productId?: string; qty?: number };
+          const id = item.productId || item.id || "";
+          if (!/^[A-Za-z0-9_-]{1,160}$/.test(id) ||
+              !Number.isInteger(item.qty) || (item.qty || 0) < 1 || (item.qty || 0) > 20) return null;
+
+          const productSnap = await getDoc(doc(db, "products", id));
+          if (!productSnap.exists()) return null;
+          const product = productSnap.data();
+          if (typeof product.name !== "string" ||
+              typeof product.price !== "number" ||
+              typeof product.sellerId !== "string") return null;
+
+          return {
+            id,
+            name: product.name,
+            price: product.price,
+            sellerId: product.sellerId,
+            imageURL: typeof product.imageURL === "string" && product.imageURL.startsWith("https://")
+              ? product.imageURL : "",
+            qty: item.qty
+          } as CartItem;
+        }));
+        if (S.user?.uid !== user.uid) return;
+        localStorage.setItem(cartKey(), JSON.stringify(restored.filter((item): item is CartItem => !!item)));
       }
     } else if (local.length) {
       pushCloud(local);
@@ -82,7 +97,11 @@ export function addToCart(product: { id: string; name: string; price: number; im
     if (found.qty < 20) found.qty++;
   } else {
     if (items.length >= 15) return false;
-    items.push({ ...product, qty: 1 });
+    items.push({
+      ...product,
+      imageURL: product.imageURL.startsWith("https://") ? product.imageURL : "",
+      qty: 1
+    });
   }
   save(items);
   return true;
