@@ -75,15 +75,17 @@ export async function syncCart() {
 
 export const cartCount = () => getCart().reduce((count, item) => count + item.qty, 0);
 
-export function addToCart(product: { id: string; name: string; price: number; imageURL: string; sellerId: string }) {
+export function addToCart(product: { id: string; name: string; price: number; imageURL: string; sellerId: string }): boolean {
   const items = getCart();
   const found = items.find((item) => item.id === product.id);
   if (found) {
     if (found.qty < 20) found.qty++;
   } else {
+    if (items.length >= 15) return false;
     items.push({ ...product, qty: 1 });
   }
   save(items);
+  return true;
 }
 
 export function changeQty(id: string, delta: number) {
