@@ -79,7 +79,7 @@ export const reportRow = (r: Report) => `<div class="card"><div class="flex flex
 export async function adminReportAction(act: string, id: string, reports: Report[], note: string) {
   const r = reports.find((x) => x.id === id); if (!r) return;
   const status = act === "rp-dismiss" ? "dismissed" : act === "rp-warn" ? "warned" : "removed";
-  if (act === "rp-remove") await deleteDoc(doc(db, "products", r.productId)).catch(() => {});
+  if (act === "rp-remove") await deleteDoc(doc(db, "products", r.productId));
   await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedAt: serverTimestamp() });
   const outcome = { dismissed: "no action was needed", warned: "the seller was warned", removed: "the product was removed" }[status];
   const outcomeBn = { dismissed: "কোনো পদক্ষেপের দরকার হয়নি", warned: "সেলারকে সতর্ক করা হয়েছে", removed: "পণ্যটি সরানো হয়েছে" }[status];
