@@ -51,16 +51,22 @@ export async function sellerPage() {
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
       ev.preventDefault(); const file = $<HTMLInputElement>("#pi").files?.[0], msg = $("#msg"); msg.textContent = "";
       if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { msg.textContent = t("bad_img"); return; }
+      let pendingImageURL: string | undefined;
       try {
         const oldImageURL = editing?.imageURL;
         const imageURL = file ? await upload(file) : editing!.imageURL;
+        if (file) pendingImageURL = imageURL;
         const data = { name: $<HTMLInputElement>("#pn").value.trim(), price: +$<HTMLInputElement>("#pp").value, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
           description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
         else await addDoc(collection(db, "products"), { ...data, available: true, createdAt: serverTimestamp() });
         if (file && oldImageURL) await removePublicImage(oldImageURL);
+        pendingImageURL = undefined;
         editing = null; toast(t("save")); reload();
-      } catch (er) { msg.textContent = (er as { code?: string }).code || "error"; }
+      } catch (er) {
+        if (pendingImageURL) await removePublicImage(pendingImageURL);
+        msg.textContent = (er as { code?: string }).code || (er instanceof Error ? er.message : "error");
+      }
     });
   } };
 }
