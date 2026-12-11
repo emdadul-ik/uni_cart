@@ -47,7 +47,7 @@ export async function syncCart() {
 
   try {
     const snapshot = await getDoc(doc(db, "carts", user.uid));
-    if (S.user?.uid !== user.uid) return;
+    if (S.user?.uid !== user.uid) { syncedFor = ""; return; }
 
     const local = getCart();
     if (!local.length && snapshot.exists()) {
