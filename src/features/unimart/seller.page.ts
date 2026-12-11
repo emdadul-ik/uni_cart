@@ -2,6 +2,7 @@ import { addDoc, arrayUnion, collection, deleteDoc, doc, getDocs, query, serverT
 import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { S, refresh } from "../../core/state";
+import { addRole } from "../../core/notify";
 import { $, esc, toast } from "../../core/ui";
 import { CATS, Product, catLabel, clearCache, img, money } from "./unimart.page";
 
@@ -23,7 +24,7 @@ const reload = () => { clearCache(); refresh(); };
 export async function sellerPage() {
   if (!S.profile?.roles.includes("seller")) {
     return { html: `<section class="mx-auto max-w-xl px-4 py-20 text-center"><p class="text-lg">${t("seller_only")}</p><button id="bs" class="btn btn-primary mt-6">${t("become_seller")}</button></section>`,
-    bind() { $("#bs").addEventListener("click", async () => { await updateDoc(doc(db, "users", S.user!.uid), { roles: arrayUnion("seller"), updatedAt: serverTimestamp() }); S.profile!.roles.push("seller"); refresh(); }); } };
+    bind() { $("#bs").addEventListener("click", async () => { try { const status = await addRole("seller"); toast(status === "pending" ? t("saved") : String(status)); } catch { toast("error"); } }); } };
   }
   const s = await getDocs(query(collection(db, "products"), where("sellerId", "==", S.user!.uid)));
   const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }));
