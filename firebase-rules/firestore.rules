@@ -219,6 +219,7 @@ service cloud.firestore {
           'taskId', 'taskTitle', 'customerId', 'providerId',
           'providerName', 'message', 'status', 'createdAt'
         ])
+        && taskId is string
         && data.taskId == taskId
         && data.taskTitle is string
         && data.customerId is string
@@ -466,7 +467,12 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp;
 
       allow get: if isAdmin()
-        || (signed() && requestId.matches('^' + request.auth.uid + '_(seller|task_provider|delivery_partner|service_provider)
+        || (signed() && requestId in [
+          request.auth.uid + '_seller',
+          request.auth.uid + '_task_provider',
+          request.auth.uid + '_delivery_partner',
+          request.auth.uid + '_service_provider'
+        ]);
 
       allow update: if (
           isAdmin()
