@@ -9,13 +9,6 @@ service firebase.storage {
       return /databases/(default)/documents/users/$(uid);
     }
 
-    function activeUser() {
-      let user = firestore.get(userPath(request.auth.uid)).data;
-      return signedIn()
-        && user.uid == request.auth.uid
-        && user.get('suspended', false) == false;
-    }
-
     function approvedSeller() {
       let user = firestore.get(userPath(request.auth.uid)).data;
       return signedIn()
@@ -39,22 +32,22 @@ service firebase.storage {
       allow create, update: if approvedSeller()
         && request.auth.uid == sellerId
         && validImageUpload();
-      allow delete: if activeUser()
+      allow delete: if signedIn()
         && request.auth.uid == sellerId;
     }
 
     match /profiles/{uid}/{fileName} {
-      allow read: if activeUser() && request.auth.uid == uid;
-      allow create, update: if activeUser()
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
         && request.auth.uid == uid
         && validImageUpload();
-      allow delete: if activeUser()
+      allow delete: if signedIn()
         && request.auth.uid == uid;
     }
 
     match /reports/{uid}/{reportId}/{fileName} {
-      allow read: if activeUser() && request.auth.uid == uid;
-      allow create, update: if activeUser()
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
         && request.auth.uid == uid
         && validImageUpload();
       allow delete: if false;
