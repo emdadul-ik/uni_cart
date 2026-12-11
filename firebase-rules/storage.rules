@@ -5,28 +5,6 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function userPath(uid) {
-      return /databases/(default)/documents/users/$(uid);
-    }
-
-    function approvedSeller() {
-      let user = firestore.get(userPath(request.auth.uid)).data;
-      return signedIn()
-        && user.uid == request.auth.uid
-        && user.get('suspended', false) == false
-        && user.roles is list
-        && 'seller' in user.roles;
-    }
-
-    function adminUser() {
-      let user = firestore.get(userPath(request.auth.uid)).data;
-      return signedIn()
-        && user.uid == request.auth.uid
-        && user.get('suspended', false) == false
-        && user.roles is list
-        && 'admin' in user.roles;
-    }
-
     function validImageUpload() {
       return request.resource != null
         && request.resource.size > 0
@@ -35,14 +13,14 @@ service firebase.storage {
     }
 
     match /products/{sellerId}/{fileName} {
-      // Product photos are public; uploads and deletes are limited to the owner's UID folder.
-      // Firestore product-document rules separately require the approved seller role.
+      // Product photos are public; each account can write only within its own UID folder.
+      // Firestore product-document rules independently require the approved seller role.
       allow read: if true;
-      allow create, update: if approvedSeller()
+      allow create, update: if signedIn()
         && request.auth.uid == sellerId
         && validImageUpload();
-      allow delete: if (signedIn() && request.auth.uid == sellerId)
-        || adminUser();
+      allow delete: if signedIn()
+        && request.auth.uid == sellerId;
     }
 
     match /profiles/{uid}/{fileName} {
