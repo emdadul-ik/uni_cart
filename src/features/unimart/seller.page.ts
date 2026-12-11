@@ -3,21 +3,24 @@ import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { S, refresh } from "../../core/state";
 import { addRole } from "../../core/notify";
+import { removePublicImage, uploadPublicImage } from "../../core/storage";
 import { $, esc, toast } from "../../core/ui";
 import { CATS, Product, catLabel, clearCache, img, money } from "./unimart.page";
 
 let editing: Product | null = null;
 const COND = ["new", "like_new", "good", "fair"];
-const shrink = (f: File) => new Promise<string>((ok, no) => {
+const shrink = (f: File) => new Promise<Blob>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
   r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
     const k = Math.min(1, 640 / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.75)); }; i.src = r.result as string; };
+    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
+    c.toBlob((blob) => blob ? ok(blob) : no(new Error("image_encode_failed")), "image/jpeg", 0.75);
+  }; i.src = r.result as string; };
   r.readAsDataURL(f);
 });
 
 async function upload(f: File): Promise<string> {
-  return shrink(f);
+  return uploadPublicImage("products", S.user!.uid, await shrink(f));
 }
 const reload = () => { clearCache(); refresh(); };
 
@@ -43,17 +46,19 @@ export async function sellerPage() {
   bind() {
     document.querySelectorAll<HTMLElement>("[data-tg]").forEach((b) => b.addEventListener("click", async () => { const p = list.find((x) => x.id === b.dataset.tg)!; await updateDoc(doc(db, "products", p.id), { available: !p.available }); reload(); }));
     document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
-    document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { await deleteDoc(doc(db, "products", b.dataset.dl!)); reload(); } }));
+    document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { const product = list.find((x) => x.id === b.dataset.dl); await deleteDoc(doc(db, "products", b.dataset.dl!)); await removePublicImage(product?.imageURL); reload(); } }));
     $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
       ev.preventDefault(); const file = $<HTMLInputElement>("#pi").files?.[0], msg = $("#msg"); msg.textContent = "";
       if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { msg.textContent = t("bad_img"); return; }
       try {
+        const oldImageURL = editing?.imageURL;
         const imageURL = file ? await upload(file) : editing!.imageURL;
         const data = { name: $<HTMLInputElement>("#pn").value.trim(), price: +$<HTMLInputElement>("#pp").value, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
           description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
         else await addDoc(collection(db, "products"), { ...data, available: true, createdAt: serverTimestamp() });
+        if (file && oldImageURL) await removePublicImage(oldImageURL);
         editing = null; toast(t("save")); reload();
       } catch (er) { msg.textContent = (er as { code?: string }).code || "error"; }
     });
