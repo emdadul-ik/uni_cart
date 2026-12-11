@@ -1,0 +1,44 @@
+# Remaining security and production-readiness work
+
+This document records work that must be completed before treating UniCart as production-ready. The current security branch is not deployed.
+
+## Already included in this branch
+
+- Firestore authorization and data-shape validation for users, products, orders, tasks, applications, deliveries, reviews, reports and notifications.
+- Admin approval for seller, task-provider and delivery-partner roles.
+- Buyer cart isolation and live product/price checks during atomic checkout.
+- Private delivery contact and exact address details stored separately from partner-visible request summaries.
+- Firebase Storage uploads for new product and profile images, with file-type/size and owner checks.
+- Firestore composite indexes for delivery and task-application queries.
+- Firestore and Storage emulator regression tests, plus TypeScript/build checks in GitHub Actions.
+
+## Trusted backend work still required
+
+1. **Checkout and stock:** Add a trusted server endpoint/Cloud Function that re-reads product price and availability, checks stock, reserves/decrements inventory transactionally, and creates orders. The current Firestore rules prevent price tampering, but there is no stock-count/reservation model yet.
+2. **Notifications:** Move notification creation to server-side triggers for order, task, delivery, review and report events. Current client writes are restricted to an existing source record, matching actor/recipient, current state and a deterministic per-event document ID; server-side creation is still preferable for canonical message content and abuse/rate controls.
+3. **Account deletion:** Implement an Admin SDK callable function that deletes the Firebase Authentication account, profile, private records and owned Storage objects. The UI action that deleted only the Firestore profile is intentionally disabled.
+4. **Admin Storage cleanup:** Add a trusted function for deleting sellers' product images when an admin removes a product or report.
+5. **Delivery pricing:** If fees should depend on route distance, calculate the route and price on a trusted backend. Current published prices remain fixed by parcel size (small/medium/large).
+
+## Data migration and compatibility
+
+- Existing delivery records are supported by a read-only legacy fallback for the owner and already-assigned partner. New bookings use the separate `deliveryPrivate/{deliveryId}` document.
+- Existing multi-item orders may not satisfy the new one-product-per-order review/report rule. Plan a trusted migration or a compatibility rule before relying on reviews/reports for historical orders.
+- Existing Base64 product/profile images remain readable for compatibility. New product/profile image uploads use Firebase Storage.
+
+## Additional hardening before launch
+
+- Decide whether email verification and MFA should be mandatory for privileged roles.
+- Enable and configure Firebase App Check for the web app.
+- Restrict the Google Maps API key to the production domains and only the required APIs.
+- Deploy the new Firestore rules, indexes and Storage rules only after the final emulator suite is green; then smoke-test customer, seller, task-provider, delivery-partner and admin accounts against the deployed Firebase project.
+
+## Deployment commands
+
+After selecting the correct Firebase project and confirming the target project, deploy with:
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes,storage
+```
+
+Do not run the deployment command against production until the release owner approves it.
