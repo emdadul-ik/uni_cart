@@ -198,6 +198,7 @@ service cloud.firestore {
         && get(appPath).data.customerId == request.auth.uid
         && get(appPath).data.providerId == providerId
         && get(appPath).data.status == 'pending'
+        && getAfter(appPath).data.status == 'selected'
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['providerId', 'providerName', 'status', 'updatedAt']);
     }
