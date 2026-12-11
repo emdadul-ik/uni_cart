@@ -34,7 +34,7 @@ export function signupPage() {
     $<HTMLFormElement>("#f").addEventListener("submit", (e) => {
       e.preventDefault();
       if ($<HTMLInputElement>("#pw").value !== $<HTMLInputElement>("#pw2").value) return err(new Error(t("pw_mismatch")));
-      const extraRoles = [...document.querySelectorAll<HTMLInputElement>(".role:checked")].map((c) => c.value);
+      const extraRoles = Array.from(document.querySelectorAll<HTMLInputElement>(".role:checked")).map((c) => c.value);
       signUpEmail({ fullName: v("fn"), email: v("em"), phone: v("ph"), password: $<HTMLInputElement>("#pw").value, extraRoles }).then(done).catch(err);
     });
   } };
