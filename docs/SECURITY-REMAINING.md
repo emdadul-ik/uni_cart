@@ -8,7 +8,7 @@ This document records work that must be completed before treating UniCart as pro
 - Admin approval for seller, task-provider and delivery-partner roles.
 - Buyer cart isolation and live product/price checks during atomic checkout.
 - Private delivery contact and exact address details stored separately from partner-visible request summaries.
-- Firebase Storage uploads for new product and profile images, with file-type/size and owner checks.
+- Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Profile images use one fixed object name per user to avoid unlimited profile-image objects.
 - Firestore composite indexes for delivery and task-application queries.
 - Firestore and Storage emulator regression tests, plus TypeScript/build checks in GitHub Actions.
 
@@ -17,7 +17,7 @@ This document records work that must be completed before treating UniCart as pro
 1. **Checkout and stock:** Add a trusted server endpoint/Cloud Function that re-reads product price and availability, checks stock, reserves/decrements inventory transactionally, and creates orders. The current Firestore rules prevent price tampering, but there is no stock-count/reservation model yet.
 2. **Notifications:** Move notification creation to server-side triggers for order, task, delivery, review and report events. Current client writes are restricted to an existing source record, matching actor/recipient, current state and a deterministic per-event document ID; server-side creation is still preferable for canonical message content and abuse/rate controls.
 3. **Account deletion:** Implement an Admin SDK callable function that deletes the Firebase Authentication account, profile, private records and owned Storage objects. The UI action that deleted only the Firestore profile is intentionally disabled.
-4. **Admin Storage cleanup:** Add a trusted function for deleting sellers' product images when an admin removes a product or report. Storage rules currently let only the file owner delete their product images.
+4. **Storage upload authorization and cleanup:** Product-image uploads are restricted to each account's own UID folder and 3 MB image files, but Storage Rules do not currently confirm the seller role. The app's Firestore rules prevent unapproved users from publishing product documents, but a user could still upload orphan files into their own product folder. A trusted upload endpoint or custom Auth claims are needed for strict role-aware Storage writes and rate limits. Add a trusted function for deleting sellers' product images when an admin removes a product or report. The unused report-evidence Storage path is closed; current report UI stores compressed evidence in Firestore.
 5. **Delivery pricing:** If fees should depend on route distance, calculate the route and price on a trusted backend. Current published prices remain fixed by parcel size (small/medium/large).
 
 ## Data migration and compatibility
