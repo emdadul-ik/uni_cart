@@ -83,8 +83,14 @@ test("non-image uploads are rejected", async () => {
   await assertFails(uploadBytes(ref(storage, "products/seller/not-image.txt"), textFile));
 });
 
+test("report evidence Storage path stays closed until upload flow is migrated", async () => {
+  const storage = storageFor("buyer");
+  await assertFails(uploadBytes(ref(storage, "reports/buyer/report-1/evidence.jpg"), image));
+});
+
 test("users can upload their own profile photo but not another user's photo", async () => {
   const storage = storageFor("buyer");
   await assertSucceeds(uploadBytes(ref(storage, "profiles/buyer/profile.jpg"), image));
+  await assertFails(uploadBytes(ref(storage, "profiles/buyer/second-profile.jpg"), image));
   await assertFails(uploadBytes(ref(storage, "profiles/seller/forged.jpg"), image));
 });
