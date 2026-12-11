@@ -1,4 +1,4 @@
-import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
@@ -21,8 +21,8 @@ const row = (left: string, right: string) => `<div class="card flex flex-wrap it
 
 export async function adminPage() {
   if (!hasRole("admin")) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p>${t("not_admin")}</p></section>` };
-  const [users, products, orders, tasks, deliveries, reports] = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports"].map(load));
-  const tabs: [string, string][] = [["over", "a_over"], ["users", "a_users"], ["products", "a_products"], ["orders", "a_orders"], ["tasks", "a_tasks"], ["deliv", "a_deliv"], ["reports", "a_reports"]];
+  const [users, products, orders, tasks, deliveries, reports, roleRequests] = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports", "roleRequests"].map(load));
+  const tabs: [string, string][] = [["over", "a_over"], ["users", "a_users"], ["products", "a_products"], ["orders", "a_orders"], ["tasks", "a_tasks"], ["deliv", "a_deliv"], ["reports", "a_reports"], ["roles", "a_roles"]];
   const card = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
   let body = "";
   if (tab === "over") body = `<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">${card(users.length, "total_users")}${card(products.length, "total_products")}${card(orders.length, "total_orders")}${card(tasks.filter((k) => ["open", "assigned", "in_progress"].includes(k.status)).length, "active_tasks")}${card(deliveries.length, "total_deliv")}</div>`;
@@ -33,8 +33,13 @@ export async function adminPage() {
   if (tab === "tasks") body = `<div class="grid gap-3">${tasks.map((k) => row(`<b>${esc(k.title)}</b><div class="text-sm text-slate-500">${money(k.budget)} · ${esc(k.customerName || "")}</div>`, select(k.id, TASK_STATUSES, k.status, "ts_") + btn("taskst", k.id, t("update"), "btn-primary") + btn("deltask", k.id, t("delete")))).join("")}</div>`;
   if (tab === "deliv") body = `<div class="grid gap-3">${deliveries.map((d) => row(`<b>${esc(d.trackingId)}</b> ${money(d.deliveryFee)}<div class="text-sm text-slate-500">${esc(d.pickupLocation?.text || "")} → ${esc(d.destination?.text || "")}</div>`, select(d.id, [...DELIVERY_STEPS, "cancelled"], d.status, "ds_") + btn("delst", d.id, t("update"), "btn-primary"))).join("")}</div>`;
 
+  if (tab === "roles") body = `<div class="grid gap-3">${roleRequests.filter((r) => r.status === "pending").map((r) => {
+    const user = users.find((u) => u.uid === r.uid);
+    return row(`<b>${esc(user?.fullName || r.uid)}</b><div class="text-sm text-slate-500">${esc(user?.email || "")} · ${esc(String(r.role || ""))}</div>`,
+      btn("role-approve", r.id, L("Approve", "অনুমোদন")) + btn("role-reject", r.id, L("Reject", "প্রত্যাখ্যান")));
+  }).join("") || `<p class="text-slate-500">${L("No pending role requests.", "কোনো pending role request নেই।")}</p>`}</div>`;
   if (tab === "reports") body = `<div class="grid gap-3">${(reports as unknown as Report[]).sort((a, b) => Number(b.status === "open") - Number(a.status === "open")).map(reportRow).join("") || `<p class="text-slate-500">${rt("no_reports")}</p>`}</div>`;
-  return { html: `${banner(t("admin"), "", "bg-navy")}<section class="mx-auto max-w-6xl px-4 py-8"><div class="mb-6 flex flex-wrap gap-2">${tabs.map(([k, l]) => `<button class="btn ${k === tab ? "btn-primary" : "btn-ghost"} !py-1.5 text-sm" data-tab="${k}">${l === "a_reports" ? rt("tab") : t(l)}</button>`).join("")}</div><div id="adm">${body}</div></section>`,
+  return { html: `${banner(t("admin"), "", "bg-navy")}<section class="mx-auto max-w-6xl px-4 py-8"><div class="mb-6 flex flex-wrap gap-2">${tabs.map(([k, l]) => `<button class="btn ${k === tab ? "btn-primary" : "btn-ghost"} !py-1.5 text-sm" data-tab="${k}">${l === "a_reports" ? rt("tab") : l === "a_roles" ? L("Role requests", "রোল অনুরোধ") : t(l)}</button>`).join("")}</div><div id="adm">${body}</div></section>`,
   bind() {
     document.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab!; reload(); }));
 
@@ -46,6 +51,23 @@ export async function adminPage() {
         if (act === "unadmin") await updateDoc(doc(db, "users", id), { roles: arrayRemove("admin"), updatedAt: serverTimestamp() });
         if (act === "susp") await updateDoc(doc(db, "users", id), { suspended: true, updatedAt: serverTimestamp() });
         if (act === "unsusp") await updateDoc(doc(db, "users", id), { suspended: false, updatedAt: serverTimestamp() });
+        if (act === "role-approve" || act === "role-reject") {
+          const request = roleRequests.find((r) => r.id === id);
+          if (!request || request.status !== "pending") throw new Error("role_request_not_pending");
+          const batch = writeBatch(db);
+          if (act === "role-approve") {
+            batch.update(doc(db, "users", request.uid), {
+              roles: arrayUnion(request.role),
+              updatedAt: serverTimestamp()
+            });
+          }
+          batch.update(doc(db, "roleRequests", id), {
+            status: act === "role-approve" ? "approved" : "rejected",
+            reviewedBy: S.user!.uid,
+            reviewedAt: serverTimestamp()
+          });
+          await batch.commit();
+        }
         if (act === "delprod" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "products", id));
         if (act === "ordst") await updateDoc(doc(db, "orders", id), { status: val() });
         if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedAt: serverTimestamp() });
