@@ -18,6 +18,10 @@ Without a Maps key, delivery booking still works with typed locations; without a
 3. Storage: create the Firebase Storage bucket, copy its exact bucket name into `VITE_FB_STORAGE_BUCKET`, and publish `firebase-rules/storage.rules` in Storage > Rules.
 4. First admin: sign up, then in Firestore open `users/<your uid>` and set `roles` to `["customer","admin"]`.
 
+## Account roles and delivery privacy
+New accounts start as customers. Seller, task-provider and delivery-partner access is requested from the relevant page and must be approved from Admin > Role requests. Do not add these roles manually to a normal user's profile.
+Unassigned delivery partners see only an approximate pickup/destination area, parcel type and fee. Exact addresses and sender/receiver contact details are stored separately and become readable only to the customer, an admin, and the partner after accepting the delivery.
+
 ## Deploy
 Push to GitHub, import the repo in Vercel, and add the `VITE_*` values from `.env` as environment variables.
 Then add your Vercel domain in Firebase > Authentication > Settings > Authorized domains.
