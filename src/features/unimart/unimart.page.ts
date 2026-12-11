@@ -88,11 +88,30 @@ export function cartPage() {
       e.preventDefault();
       try {
 
-        const by: Record<string, typeof c> = {}; c.forEach((i) => (by[i.sellerId] ??= []).push(i));
-        for (const [sid, items] of Object.entries(by)) {
-          await addDoc(collection(db, "orders"), { customerId: S.user!.uid, customerName: S.profile?.fullName || S.user!.displayName || "", sellerId: sid,
-            items: items.map((i) => ({ productId: i.id, name: i.name, price: i.price, qty: i.qty })), totalAmount: items.reduce((s, i) => s + i.price * i.qty, 0),
-            deliveryAddress: $<HTMLInputElement>("#ad").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), status: "placed", createdAt: serverTimestamp() });
+        const address = $<HTMLInputElement>("#ad").value.trim();
+        const phone = $<HTMLInputElement>("#ph").value.trim();
+        if (!address || address.length > 120 || !phone || phone.length > 30) throw new Error("invalid_delivery_details");
+
+        // Never trust localStorage prices or seller IDs: re-read each product before creating its order.
+        for (const item of c) {
+          const productSnap = await getDoc(doc(db, "products", item.id));
+          if (!productSnap.exists()) throw new Error("product_unavailable");
+          const product = productSnap.data();
+          if (product.available !== true || typeof product.price !== "number" ||
+              product.price <= 0 || typeof product.sellerId !== "string" ||
+              typeof product.name !== "string") throw new Error("product_unavailable");
+
+          await addDoc(collection(db, "orders"), {
+            customerId: S.user!.uid,
+            customerName: S.profile?.fullName || S.user!.displayName || "",
+            sellerId: product.sellerId,
+            items: [{ productId: item.id, name: product.name, price: product.price, qty: item.qty }],
+            totalAmount: product.price * item.qty,
+            deliveryAddress: address,
+            phone,
+            status: "placed",
+            createdAt: serverTimestamp()
+          });
         }
         location.hash = "#/orders"; clearCart();
       } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
