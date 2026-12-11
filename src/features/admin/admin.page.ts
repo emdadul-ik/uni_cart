@@ -15,8 +15,8 @@ type Row = { id: string; [k: string]: any };
 let tab = "over";
 
 const load = async (c: string): Promise<Row[]> => (await getDocs(collection(db, c)).catch(() => null))?.docs.map((d) => ({ id: d.id, ...d.data() })) ?? [];
-const select = (id: string, list: string[], cur: string, prefix: string) => `<select class="input !w-auto" data-sel="${id}">${list.map((s) => `<option value="${s}" ${s === cur ? "selected" : ""}>${t(prefix + s)}</option>`).join("")}</select>`;
-const btn = (act: string, id: string, label: string, cls = "btn-ghost") => `<button class="btn ${cls} !px-3 !py-1.5 text-sm" data-act="${act}" data-id="${id}">${label}</button>`;
+const select = (id: string, list: string[], cur: string, prefix: string) => `<select class="input !w-auto" data-sel="${esc(id)}">${list.map((s) => `<option value="${s}" ${s === cur ? "selected" : ""}>${t(prefix + s)}</option>`).join("")}</select>`;
+const btn = (act: string, id: string, label: string, cls = "btn-ghost") => `<button class="btn ${cls} !px-3 !py-1.5 text-sm" data-act="${act}" data-id="${esc(id)}">${label}</button>`;
 const row = (left: string, right: string) => `<div class="card flex flex-wrap items-center justify-between gap-3 !p-3"><div class="min-w-0">${left}</div><div class="flex flex-wrap items-center gap-2">${right}</div></div>`;
 
 export async function adminPage() {
