@@ -587,9 +587,9 @@ service cloud.firestore {
         && request.resource.data.status == 'selected'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && exists(/databases/$(database)/documents/tasks/$(resource.data.taskId))
-        && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.customerId == request.auth.uid
-        && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.providerId == resource.data.providerId
-        && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.status == 'assigned';
+        && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.customerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.providerId == resource.data.providerId
+        && getAfter(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.status == 'assigned';
 
       allow delete: if isAdmin();
     }
