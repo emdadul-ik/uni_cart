@@ -275,6 +275,31 @@ test("a customer can place an order only at the current product price", async ()
   }));
 });
 
+test("checkout can create one order per product in a single atomic batch", async () => {
+  const db = asUser("buyer");
+  const batch = writeBatch(db);
+  batch.set(doc(db, "orders", "cart-order-rice"), order("placed", "p1", 100));
+  batch.set(doc(db, "orders", "cart-order-oil"), order("placed", "p2", 200));
+  await assertSucceeds(batch.commit());
+
+  const created = await getDocs(query(collection(db, "orders"), where("customerId", "==", "buyer")));
+  assert.equal(created.docs.length, 4);
+  assert.ok(created.docs.some((entry) => entry.id === "cart-order-rice"));
+  assert.ok(created.docs.some((entry) => entry.id === "cart-order-oil"));
+});
+
+test("a rejected checkout batch does not create any partial order", async () => {
+  const db = asUser("buyer");
+  const batch = writeBatch(db);
+  batch.set(doc(db, "orders", "cart-valid-order"), order("placed", "p1", 100));
+  batch.set(doc(db, "orders", "cart-forged-order"), order("placed", "p2", 1));
+  await assertFails(batch.commit());
+
+  const created = await getDocs(query(collection(db, "orders"), where("customerId", "==", "buyer")));
+  assert.equal(created.docs.length, 2);
+  assert.ok(!created.docs.some((entry) => entry.id === "cart-valid-order"));
+});
+
 test("a seller cannot change customer or monetary fields on an order", async () => {
   const db = asUser("seller");
   await assertFails(updateDoc(doc(db, "orders", "order-pending"), {
