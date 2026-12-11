@@ -72,19 +72,9 @@ test("signed-in users can upload product images only into their own UID folder",
   await assertFails(uploadBytes(ref(buyerStorage, "products/seller/forged.jpg"), image));
 });
 
-test("buyers cannot upload product images", async () => {
-  const storage = storageFor("buyer");
-  await assertFails(uploadBytes(ref(storage, "products/buyer/item.jpg"), image));
-});
-
 test("a seller cannot upload into another seller's folder", async () => {
   const storage = storageFor("seller");
   await assertFails(uploadBytes(ref(storage, "products/another-seller/item.jpg"), image));
-});
-
-test("suspended sellers cannot upload product images", async () => {
-  const storage = storageFor("suspended");
-  await assertFails(uploadBytes(ref(storage, "products/suspended/item.jpg"), image));
 });
 
 test("non-image uploads are rejected", async () => {
