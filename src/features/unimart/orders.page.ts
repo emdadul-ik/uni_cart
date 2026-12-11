@@ -27,7 +27,7 @@ export async function ordersPage() {
   bind() {
     document.querySelectorAll<HTMLElement>("[data-up]").forEach((b) => b.addEventListener("click", async () => {
       const id = b.dataset.up!, v = $<HTMLSelectElement>(`[data-st="${id}"]`).value;
-      try { await updateDoc(doc(db, "orders", id), { status: v }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch { toast("error"); }
+      try { await updateDoc(doc(db, "orders", id), { status: v }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch { toast("error"); }
     }));
   } };
 }
