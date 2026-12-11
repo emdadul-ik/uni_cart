@@ -7,8 +7,10 @@ Built with HTML, Tailwind CSS, TypeScript, Firebase (Authentication and Firestor
 1. `npm install`
 2. `npm run dev` and open the address it prints (usually http://localhost:5173)
 
-The `.env` file holds your Firebase keys. Add `VITE_GMAPS_KEY` to turn on the delivery map. `VITE_FB_STORAGE_BUCKET` is required for new profile and product image uploads
-(enable "Maps JavaScript API" and "Directions API" in Google Cloud). Without it, delivery booking still works with typed locations.
+Copy `.env.example` to `.env` and fill in the Firebase Web App values from Project settings > General > Your apps.
+Set `VITE_FB_STORAGE_BUCKET` to the exact Storage bucket name shown in Firebase Storage.
+Add `VITE_GMAPS_KEY` to enable the delivery map (enable Maps JavaScript API and Directions API in Google Cloud).
+Without a Maps key, delivery booking still works with typed locations; without a Storage bucket, new profile and product image uploads are unavailable.
 
 ## Firebase setup
 1. Authentication > Sign-in method: turn on **Email/Password** and **Google**.
