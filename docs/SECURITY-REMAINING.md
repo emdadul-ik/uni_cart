@@ -11,6 +11,8 @@ This document records work that must be completed before treating UniCart as pro
 - Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Profile images use one fixed object name per user to avoid unlimited profile-image objects.
 - Firestore composite indexes for delivery and task-application queries.
 - Firestore and Storage emulator regression tests, plus TypeScript/build checks in GitHub Actions.
+- Route-level lazy loading for Home, Auth, UniMart, UniTask, UniDelivery, Admin and other feature pages.
+- Task selection now atomically marks the chosen applicant as selected and all other pending applicants as rejected; repeated order-status saves are idempotent.
 
 ## Trusted backend work still required
 
@@ -25,6 +27,7 @@ This document records work that must be completed before treating UniCart as pro
 - Existing delivery records are supported by a read-only legacy fallback for the owner and already-assigned partner. New bookings use the separate `deliveryPrivate/{deliveryId}` document.
 - Existing multi-item orders may not satisfy the new one-product-per-order review/report rule. Plan a trusted migration or a compatibility rule before relying on reviews/reports for historical orders.
 - Existing Base64 product/profile images remain readable for compatibility. New product/profile image uploads use Firebase Storage.
+- **Existing privileged roles require a pre-deploy audit:** profiles created before the role-request system may already contain `seller`, `task_provider` or `delivery_partner`. The new rules stop future self-assignment but do not prove those legacy role values were approved. Review existing role-bearing profiles and approve/revoke each before publishing the rules.
 
 ## Dependency security baseline
 
@@ -36,6 +39,7 @@ This document records work that must be completed before treating UniCart as pro
 ## Additional hardening before launch
 
 - Decide whether email verification and MFA should be mandatory for privileged roles.
+- Build output is passing, but Vite still reports a large shared entry chunk (~794 KB minified, ~203 KB gzip); route pages are split, and Firebase SDK chunking remains a performance follow-up.
 - Enable and configure Firebase App Check for the web app.
 - Restrict the Google Maps API key to the production domains and only the required APIs.
 - Deploy the new Firestore rules, indexes and Storage rules only after the final emulator suite is green; then smoke-test customer, seller, task-provider, delivery-partner and admin accounts against the deployed Firebase project.
