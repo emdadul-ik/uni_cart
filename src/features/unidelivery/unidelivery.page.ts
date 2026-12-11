@@ -1,4 +1,4 @@
-import { addDoc, arrayUnion, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { arrayUnion, collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, t } from "../../core/i18n";
 import { image } from "../../core/images";
@@ -97,9 +97,10 @@ export function unideliveryPage() {
 
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
       e.preventDefault(); const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim(), size = $<HTMLSelectElement>("#sz").value;
-      const trackingId = "UC-" + Math.random().toString(36).slice(2, 10).toUpperCase();
+      const deliveryRef = doc(collection(db, "deliveries"));
+      const trackingId = "UC-" + deliveryRef.id.toUpperCase();
       try {
-        await addDoc(collection(db, "deliveries"), {
+        await setDoc(deliveryRef, {
           trackingId, sender: { name: v("sn"), phone: v("sp") }, receiver: { name: v("rn"), phone: v("rp") },
           pickupLocation: { text: v("pk"), lat: pos.pk?.lat ?? null, lng: pos.pk?.lng ?? null }, destination: { text: v("dt"), lat: pos.ds?.lat ?? null, lng: pos.ds?.lng ?? null },
           parcelDetails: { type: $<HTMLSelectElement>("#ty").value, size, description: v("ds"), instructions: v("ins") }, deliveryFee: FEES[size],
