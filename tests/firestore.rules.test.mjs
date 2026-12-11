@@ -26,7 +26,7 @@ const projectId = "demo-unicart";
 const now = Timestamp.now();
 let env;
 
-const profile = (uid, fullName, roles = ["customer"]) => ({
+const profile = (uid, fullName, roles = ["customer"], suspended = false) => ({
   uid,
   fullName,
   email: `${uid}@example.test`,
@@ -34,7 +34,7 @@ const profile = (uid, fullName, roles = ["customer"]) => ({
   photoURL: "",
   roles,
   preferredLanguage: "en",
-  suspended: false,
+  suspended,
   createdAt: now,
   updatedAt: now
 });
