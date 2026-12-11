@@ -21,7 +21,7 @@ const D: Record<string, [string, string]> = {
   st_open: ["Open", "খোলা"], st_dismissed: ["Dismissed", "খারিজ"], st_removed: ["Product removed", "পণ্য সরানো হয়েছে"], st_warned: ["Seller warned", "সেলারকে সতর্ক করা হয়েছে"],
 };
 
-export const rt = (k: string) => (D[k] ? D[k][getLang() === "en" ? 0 : 1] : k);
+export const rt = (k: string) => D[k] ? D[k][getLang() === "en" ? 0 : 1] : esc(k);
 
 export type Report = { id: string; productId: string; productName: string; sellerId: string; sellerName: string; reporterId: string; reporterName: string; reason: string; details: string; evidence: string[]; status: string; adminNote?: string };
 const REASONS = ["bad", "wrong", "fake", "scam", "other"];
@@ -62,7 +62,7 @@ export async function reportPage(productId: string) {
         const evidence = await Promise.all(files.map(shrink));
         await setDoc(doc(db, "reports", `${uid}_${productId}`), { orderId: purchase.id, productId, productName: p.name, sellerId: p.sellerId, sellerName: p.sellerName || "", reporterId: uid, reporterName: S.profile?.fullName || "",
           reason: $<HTMLSelectElement>("#rr").value, details: $<HTMLTextAreaElement>("#rd").value.trim(), evidence, status: "open", adminNote: "", createdAt: serverTimestamp() });
-        toast(rt("sent")); location.hash = `#/product?id=${productId}`;
+        toast(rt("sent")); location.hash = `#/product?id=${encodeURIComponent(productId)}`;
       } catch (er) { msg.textContent = (er as { code?: string }).code || "error"; }
     });
   } };
