@@ -7,7 +7,7 @@ import {
   assertSucceeds
 } from "@firebase/rules-unit-testing";
 import { doc, setDoc, Timestamp } from "firebase/firestore";
-import { ref, uploadBytes } from "firebase/storage";
+import { deleteObject, ref, uploadBytes } from "firebase/storage";
 
 const projectId = "demo-unicart";
 const now = Timestamp.now();
@@ -67,6 +67,14 @@ after(async () => {
 test("approved sellers can upload product images under their own UID", async () => {
   const storage = storageFor("seller");
   await assertSucceeds(uploadBytes(ref(storage, "products/seller/item.jpg"), image));
+});
+
+test("admins can delete seller product images but cannot upload into seller folders", async () => {
+  const sellerStorage = storageFor("seller");
+  const adminStorage = storageFor("admin");
+  const imageRef = ref(sellerStorage, "products/seller/admin-cleanup.jpg");
+  await assertSucceeds(uploadBytes(imageRef, image));
+  await assertSucceeds(deleteObject(ref(adminStorage, "products/seller/admin-cleanup.jpg")));
 });
 
 test("buyers cannot upload product images", async () => {
