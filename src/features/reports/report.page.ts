@@ -91,7 +91,7 @@ export async function adminReportAction(act: string, id: string, reports: Report
   await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedAt: serverTimestamp() });
   const outcome = { dismissed: "no action was needed", warned: "the seller was warned", removed: "the product was removed" }[status];
   const outcomeBn = { dismissed: "কোনো পদক্ষেপের দরকার হয়নি", warned: "সেলারকে সতর্ক করা হয়েছে", removed: "পণ্যটি সরানো হয়েছে" }[status];
-  notify(r.reporterId, `Your report about "${r.productName}" was reviewed: ${outcome}.`, `"${r.productName}" নিয়ে আপনার রিপোর্ট দেখা হয়েছে: ${outcomeBn}।`, "report", id);
+  notify(r.reporterId, `Your report about "${r.productName}" was reviewed: ${outcome}.`, `"${r.productName}" নিয়ে আপনার রিপোর্ট দেখা হয়েছে: ${outcomeBn}।`, "report", id, status);
   if (act === "rp-warn") notify(r.sellerId, `A report about your product "${r.productName}" was reviewed by an admin. Please follow the marketplace rules.`, `আপনার "${r.productName}" পণ্য নিয়ে একটি রিপোর্ট অ্যাডমিন দেখেছেন। অনুগ্রহ করে মার্কেটপ্লেসের নিয়ম মেনে চলুন।`, "report", id);
   if (act === "rp-remove") notify(r.sellerId, `Your product "${r.productName}" was removed after a report.`, `রিপোর্টের পর আপনার "${r.productName}" পণ্যটি সরানো হয়েছে।`, "report", id);
 }
