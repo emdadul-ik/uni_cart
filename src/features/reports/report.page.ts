@@ -45,8 +45,9 @@ export async function reportPage(productId: string) {
   if (old?.exists()) return message(`${rt("already")} <b>${rt("st_" + (old.data() as Report).status)}</b>`);
 
   const os = await getDocs(query(collection(db, "orders"), where("customerId", "==", uid))).catch(() => null);
-  const bought = !!os?.docs.some((d) => ((d.data().items || []) as { productId: string }[]).some((i) => i.productId === productId));
-  if (!bought) return message(rt("only_buyers"));
+  const purchase = os?.docs.find((d) => ["delivered", "completed"].includes(d.data().status) &&
+    ((d.data().items || []) as { productId: string }[]).some((i) => i.productId === productId));
+  if (!purchase) return message(rt("only_buyers"));
   return { html: `${banner(rt("title"), rt("sub"), "bg-red-600")}<section class="mx-auto max-w-xl px-4 py-8"><form id="rf" class="card grid gap-3"><p class="font-bold">${esc(p.name)}</p>
     <label class="grid gap-1 text-sm font-medium">${rt("reason")}<select id="rr" class="input">${REASONS.map((r) => `<option value="${r}">${rt("r_" + r)}</option>`).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${rt("details")}<textarea id="rd" class="input" rows="4" required maxlength="500"></textarea></label>
@@ -59,7 +60,7 @@ export async function reportPage(productId: string) {
       if (files.length < 1 || files.length > 2 || files.some((f) => !/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > 3 * 1024 * 1024)) { msg.textContent = rt("bad_img"); return; }
       try {
         const evidence = await Promise.all(files.map(shrink));
-        await setDoc(doc(db, "reports", `${uid}_${productId}`), { productId, productName: p.name, sellerId: p.sellerId, sellerName: p.sellerName || "", reporterId: uid, reporterName: S.profile?.fullName || "",
+        await setDoc(doc(db, "reports", `${uid}_${productId}`), { orderId: purchase.id, productId, productName: p.name, sellerId: p.sellerId, sellerName: p.sellerName || "", reporterId: uid, reporterName: S.profile?.fullName || "",
           reason: $<HTMLSelectElement>("#rr").value, details: $<HTMLTextAreaElement>("#rd").value.trim(), evidence, status: "open", adminNote: "", createdAt: serverTimestamp() });
         toast(rt("sent")); location.hash = `#/product?id=${productId}`;
       } catch (er) { msg.textContent = (er as { code?: string }).code || "error"; }
