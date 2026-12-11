@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
@@ -84,7 +84,7 @@ export async function taskPage(id: string) {
     $("#bp")?.addEventListener("click", async () => { await addRole("task_provider"); });
     $<HTMLFormElement>("#ap")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      await addDoc(collection(db, "taskApplications"), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
+      await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
       notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`); toast(t("applied")); reload();
     });
   } };
