@@ -217,6 +217,22 @@ test("a customer can request a role, but the role is not granted immediately", a
   assert.deepEqual(profileSnap.data().roles, ["customer"]);
 });
 
+test("only administrators can list role requests", async () => {
+  const buyerDb = asUser("buyer");
+  await assertSucceeds(setDoc(doc(buyerDb, "roleRequests", "buyer_seller"), {
+    uid: "buyer",
+    role: "seller",
+    status: "pending",
+    createdAt: serverTimestamp()
+  }));
+
+  await assertFails(getDocs(collection(buyerDb, "roleRequests")));
+  const adminDb = asUser("admin");
+  const requests = await assertSucceeds(getDocs(collection(adminDb, "roleRequests")));
+  assert.equal(requests.docs.length, 1);
+  assert.equal(requests.docs[0].id, "buyer_seller");
+});
+
 test("only an admin can approve a privileged role request", async () => {
   const buyerDb = asUser("buyer");
   await assertSucceeds(setDoc(doc(buyerDb, "roleRequests", "buyer_seller"), {
