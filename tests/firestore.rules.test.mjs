@@ -89,15 +89,50 @@ beforeEach(async () => {
       setDoc(doc(db, "orders", "order-pending"), order("placed", "p1", 100)),
       setDoc(doc(db, "orders", "order-delivered"), order("delivered", "p1", 100)),
       setDoc(doc(db, "deliveries", "delivery-open"), {
+        trackingId: "UC-delivery-open",
         customerId: "buyer",
         deliveryPartnerId: null,
         status: "booked",
-        statusHistory: [{ status: "booked", at: Date.now() }]
+        statusHistory: [{ status: "booked", at: Date.now() }],
+        deliveryFee: 40,
+        parcelType: "documents",
+        parcelSize: "small",
+        pickupSummary: "23.81, 90.41",
+        destinationSummary: "23.82, 90.42",
+        partnerVisible: true,
+        createdAt: now
+      }),
+      setDoc(doc(db, "deliveryPrivate", "delivery-open"), {
+        customerId: "buyer",
+        sender: { name: "Buyer", phone: "01700000000" },
+        receiver: { name: "Receiver", phone: "01800000000" },
+        pickupLocation: { text: "Hall 1, Room 507", lat: 23.8103, lng: 90.4125 },
+        destination: { text: "Hall 2, Room 410", lat: 23.8203, lng: 90.4225 },
+        parcelDetails: { type: "documents", size: "small", description: "", instructions: "" },
+        createdAt: now
       }),
       setDoc(doc(db, "deliveries", "delivery-other"), {
+        trackingId: "UC-delivery-other",
         customerId: "other",
         deliveryPartnerId: "other",
-        status: "in_transit"
+        status: "in_transit",
+        statusHistory: [{ status: "booked", at: Date.now() }],
+        deliveryFee: 40,
+        parcelType: "documents",
+        parcelSize: "small",
+        pickupSummary: "23.81, 90.41",
+        destinationSummary: "23.82, 90.42",
+        partnerVisible: false,
+        createdAt: now
+      }),
+      setDoc(doc(db, "deliveryPrivate", "delivery-other"), {
+        customerId: "other",
+        sender: { name: "Other", phone: "01700000001" },
+        receiver: { name: "Other receiver", phone: "01800000001" },
+        pickupLocation: { text: "Private pickup", lat: null, lng: null },
+        destination: { text: "Private destination", lat: null, lng: null },
+        parcelDetails: { type: "documents", size: "small", description: "", instructions: "" },
+        createdAt: now
       }),
       setDoc(doc(db, "tasks", "task-1"), {
         title: "Carry books",
@@ -191,10 +226,21 @@ test("delivery data is visible only to its customer, assigned partner, eligible 
   const adminDb = asUser("admin");
 
   await assertSucceeds(getDoc(doc(partnerDb, "deliveries", "delivery-open")));
+  await assertFails(getDoc(doc(partnerDb, "deliveryPrivate", "delivery-open")));
   await assertFails(getDoc(doc(otherDb, "deliveries", "delivery-open")));
   await assertFails(getDoc(doc(partnerDb, "deliveries", "delivery-other")));
+  await assertFails(getDoc(doc(partnerDb, "deliveryPrivate", "delivery-other")));
   await assertSucceeds(getDoc(doc(customerDb, "deliveries", "delivery-open")));
+  await assertSucceeds(getDoc(doc(customerDb, "deliveryPrivate", "delivery-open")));
   await assertSucceeds(getDoc(doc(adminDb, "deliveries", "delivery-other")));
+
+  await assertSucceeds(updateDoc(doc(partnerDb, "deliveries", "delivery-open"), {
+    deliveryPartnerId: "partner",
+    partnerVisible: false,
+    status: "pickup_confirmed",
+    statusHistory: arrayUnion({ status: "pickup_confirmed", at: Date.now() })
+  }));
+  await assertSucceeds(getDoc(doc(partnerDb, "deliveryPrivate", "delivery-open")));
 });
 
 test("task providers can create only one deterministic application per task", async () => {
