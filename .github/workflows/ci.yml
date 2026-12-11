@@ -28,7 +28,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Regenerate lockfile for pinned dependency versions
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Commit updated lockfile to the PR branch
@@ -57,7 +57,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - name: Diagnose high-severity dependency advisories
@@ -97,10 +97,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
-      - name: Install temporary emulator test tools
-        run: npm install --no-save --package-lock=false firebase-tools @firebase/rules-unit-testing@4.0.1
+      - name: Install Firebase 13-compatible emulator test tools
+        run: npm install --no-save --package-lock=false firebase-tools @firebase/rules-unit-testing@6.0.0
       - name: Run Firestore and Storage security regression tests
         run: npx firebase emulators:exec --only firestore,storage --project demo-unicart "node --test tests/firestore.rules.test.mjs tests/storage.rules.test.mjs"
