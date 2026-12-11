@@ -42,7 +42,8 @@ let syncedFor = "";
 
 export async function syncCart() {
   const user = S.user;
-  if (!user || syncedFor === user.uid) return;
+  if (!user) { syncedFor = ""; return; }
+  if (syncedFor === user.uid) return;
   syncedFor = user.uid;
 
   try {
@@ -114,6 +115,24 @@ export function changeQty(id: string, delta: number) {
       ? { ...item, qty: Math.max(0, Math.min(20, item.qty + delta)) }
       : item)
     .filter((item) => item.qty > 0));
+}
+
+export function updateCartDetails(
+  products: Array<Pick<CartItem, "id" | "name" | "price" | "imageURL" | "sellerId">>
+) {
+  const latest = new Map(products.map((product) => [product.id, product]));
+  const current = getCart();
+  save(current.map((item) => {
+    const product = latest.get(item.id);
+    if (!product) return item;
+    return {
+      ...item,
+      name: product.name,
+      price: product.price,
+      imageURL: product.imageURL.startsWith("https://") ? product.imageURL : "",
+      sellerId: product.sellerId
+    };
+  }));
 }
 
 export const clearCart = () => save([]);
