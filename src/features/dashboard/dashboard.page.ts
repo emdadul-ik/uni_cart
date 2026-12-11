@@ -48,11 +48,10 @@ export function profilePage() {
         const pic = $<HTMLInputElement>("#pph").files?.[0];
         if (pic) {
           if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) { toast("JPG, PNG or WebP, under 3 MB"); return; }
-          data.photoURL = await uploadPublicImage("profiles", S.user!.uid, await shrink(pic));
+          data.photoURL = await uploadPublicImage("profiles", S.user!.uid, await shrink(pic), "profile.jpg");
           pendingPhotoURL = data.photoURL;
         }
         await updateDoc(doc(db, "users", S.user!.uid), { ...data, updatedAt: serverTimestamp() });
-        if (pic && S.profile?.photoURL) await removePublicImage(S.profile.photoURL);
         pendingPhotoURL = undefined;
         if (S.profile) Object.assign(S.profile, data);
         setLang(data.preferredLanguage as "en" | "bn"); toast(t("saved")); refresh();
