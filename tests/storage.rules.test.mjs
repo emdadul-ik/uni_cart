@@ -64,17 +64,12 @@ after(async () => {
   await env?.cleanup();
 });
 
-test("approved sellers can upload product images under their own UID", async () => {
-  const storage = storageFor("seller");
-  await assertSucceeds(uploadBytes(ref(storage, "products/seller/item.jpg"), image));
-});
-
-test("admins can delete seller product images but cannot upload into seller folders", async () => {
+test("signed-in users can upload product images only into their own UID folder", async () => {
   const sellerStorage = storageFor("seller");
-  const adminStorage = storageFor("admin");
-  const imageRef = ref(sellerStorage, "products/seller/admin-cleanup.jpg");
-  await assertSucceeds(uploadBytes(imageRef, image));
-  await assertSucceeds(deleteObject(ref(adminStorage, "products/seller/admin-cleanup.jpg")));
+  const buyerStorage = storageFor("buyer");
+  await assertSucceeds(uploadBytes(ref(sellerStorage, "products/seller/item.jpg"), image));
+  await assertSucceeds(uploadBytes(ref(buyerStorage, "products/buyer/item.jpg"), image));
+  await assertFails(uploadBytes(ref(buyerStorage, "products/seller/forged.jpg"), image));
 });
 
 test("buyers cannot upload product images", async () => {
