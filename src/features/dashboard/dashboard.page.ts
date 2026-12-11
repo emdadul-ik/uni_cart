@@ -3,12 +3,15 @@ import { db } from "../../core/firebase";
 import { getLang, setLang, t } from "../../core/i18n";
 import { S, hasRole, refresh } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
+import { removePublicImage, uploadPublicImage } from "../../core/storage";
 
-const shrink = (f: File) => new Promise<string>((ok, no) => {
+const shrink = (f: File) => new Promise<Blob>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
   r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
     const k = Math.min(1, 256 / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.8)); }; i.src = r.result as string; };
+    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
+    c.toBlob((blob) => blob ? ok(blob) : no(new Error("image_encode_failed")), "image/jpeg", 0.8);
+  }; i.src = r.result as string; };
   r.readAsDataURL(f);
 });
 
@@ -39,12 +42,20 @@ export function profilePage() {
   bind() {
     $<HTMLFormElement>("#pf").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const data: Record<string, string> = { fullName: $<HTMLInputElement>("#fn").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), preferredLanguage: $<HTMLSelectElement>("#lg2").value };
-      const pic = $<HTMLInputElement>("#pph").files?.[0];
-      if (pic) { if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) { toast("JPG, PNG or WebP, under 3 MB"); return; } data.photoURL = await shrink(pic); }
-      await updateDoc(doc(db, "users", S.user!.uid), { ...data, updatedAt: serverTimestamp() });
-      if (S.profile) Object.assign(S.profile, data);
-      setLang(data.preferredLanguage as "en" | "bn"); toast(t("saved")); refresh();
+      try {
+        const data: Record<string, string> = { fullName: $<HTMLInputElement>("#fn").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), preferredLanguage: $<HTMLSelectElement>("#lg2").value };
+        const pic = $<HTMLInputElement>("#pph").files?.[0];
+        if (pic) {
+          if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) { toast("JPG, PNG or WebP, under 3 MB"); return; }
+          data.photoURL = await uploadPublicImage("profiles", S.user!.uid, await shrink(pic));
+        }
+        await updateDoc(doc(db, "users", S.user!.uid), { ...data, updatedAt: serverTimestamp() });
+        if (pic && S.profile?.photoURL) await removePublicImage(S.profile.photoURL);
+        if (S.profile) Object.assign(S.profile, data);
+        setLang(data.preferredLanguage as "en" | "bn"); toast(t("saved")); refresh();
+      } catch (error) {
+        toast(error instanceof Error ? error.message : "error");
+      }
     });
   } };
 }
