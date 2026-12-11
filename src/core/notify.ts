@@ -1,6 +1,6 @@
-import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "./firebase";
-import { S, refresh } from "./state";
+import { S } from "./state";
 
 const BN: Record<string, string> = { placed: "অর্ডার হয়েছে", confirmed: "নিশ্চিত", preparing: "প্রস্তুত হচ্ছে", out: "ডেলিভারির পথে", delivered: "পৌঁছেছে", cancelled: "বাতিল", open: "খোলা", assigned: "নির্ধারিত",
   in_progress: "চলমান", completed: "সম্পন্ন", booked: "বুকিং তৈরি হয়েছে", pickup_confirmed: "পিকআপ নিশ্চিত", picked_up: "পার্সেল তোলা হয়েছে", in_transit: "পথে আছে", out_for_delivery: "ডেলিভারির জন্য বের হয়েছে" };
@@ -35,7 +35,12 @@ export async function addRole(role: string) {
 
   const requestRef = doc(db, "roleRequests", `${S.user.uid}_${role}`);
   const existing = await getDoc(requestRef);
-  if (existing.exists()) return String(existing.data().status || "pending");
+  if (existing.exists()) {
+    const status = String(existing.data().status || "pending");
+    if (status !== "rejected") return status;
+    await updateDoc(requestRef, { status: "pending", createdAt: serverTimestamp() });
+    return "pending";
+  }
 
   await setDoc(requestRef, {
     uid: S.user.uid,
