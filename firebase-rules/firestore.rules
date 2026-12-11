@@ -339,13 +339,15 @@ service cloud.firestore {
       return data.sourceType == 'order'
         && exists(path)
         && get(path).data.sellerId == request.auth.uid
-        && get(path).data.customerId == data.userId;
+        && get(path).data.customerId == data.userId
+        && get(path).data.status == data.eventKey;
     }
 
     function taskNotification(data) {
       let path = /databases/$(database)/documents/tasks/$(data.sourceId);
       return data.sourceType == 'task'
         && exists(path)
+        && get(path).data.status == data.eventKey
         && ((get(path).data.customerId == request.auth.uid
               && get(path).data.providerId == data.userId)
           || (get(path).data.providerId == request.auth.uid
@@ -357,7 +359,8 @@ service cloud.firestore {
       return data.sourceType == 'taskApplication'
         && exists(path)
         && get(path).data.providerId == request.auth.uid
-        && get(path).data.customerId == data.userId;
+        && get(path).data.customerId == data.userId
+        && get(path).data.status == data.eventKey;
     }
 
     function deliveryNotification(data) {
@@ -365,7 +368,8 @@ service cloud.firestore {
       return data.sourceType == 'delivery'
         && exists(path)
         && get(path).data.deliveryPartnerId == request.auth.uid
-        && get(path).data.customerId == data.userId;
+        && get(path).data.customerId == data.userId
+        && get(path).data.status == data.eventKey;
     }
 
     function reviewNotification(data) {
@@ -373,7 +377,8 @@ service cloud.firestore {
       return data.sourceType == 'review'
         && exists(path)
         && get(path).data.reviewerId == request.auth.uid
-        && get(path).data.sellerId == data.userId;
+        && get(path).data.sellerId == data.userId
+        && data.eventKey == 'created';
     }
 
     function reportNotification(data) {
@@ -382,23 +387,27 @@ service cloud.firestore {
         && isAdmin()
         && exists(path)
         && (get(path).data.reporterId == data.userId
-          || get(path).data.sellerId == data.userId);
+          || get(path).data.sellerId == data.userId)
+        && get(path).data.status == data.eventKey;
     }
 
-    function validNotificationCreate() {
+    function validNotificationCreate(notificationId) {
       let data = request.resource.data;
       return active()
         && data.keys().hasAll([
-          'userId', 'actorId', 'sourceType', 'sourceId',
+          'userId', 'actorId', 'sourceType', 'sourceId', 'eventKey',
           'text', 'textBn', 'read', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'actorId', 'sourceType', 'sourceId',
+          'userId', 'actorId', 'sourceType', 'sourceId', 'eventKey',
           'text', 'textBn', 'read', 'createdAt'
         ])
         && data.userId is string
         && data.actorId == request.auth.uid
         && data.sourceId is string
+        && data.eventKey is string
+        && safeDocId(notificationId)
+        && notificationId == data.sourceType + '_' + data.sourceId + '_' + data.userId + '_' + data.eventKey
         && data.text is string
         && data.text.size() <= 500
         && data.textBn is string
@@ -642,7 +651,7 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-      allow create: if validNotificationCreate();
+      allow create: if validNotificationCreate(notificationId);
       allow read: if signed() && resource.data.userId == request.auth.uid;
       allow update: if signed()
         && resource.data.userId == request.auth.uid
