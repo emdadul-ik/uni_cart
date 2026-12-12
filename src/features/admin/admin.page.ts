@@ -71,10 +71,10 @@ export async function adminPage() {
         if (act === "delprod" && confirm(t("delete") + "?")) {
           await deleteDoc(doc(db, "products", id));
         }
-        if (act === "ordst") await updateDoc(doc(db, "orders", id), { status: val() });
-        if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedAt: serverTimestamp() });
+        if (act === "ordst") await updateDoc(doc(db, "orders", id), { status: val(), updatedBy: S.user!.uid });
+        if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
         if (act === "deltask" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "tasks", id));
-        if (act === "delst") await updateDoc(doc(db, "deliveries", id), { status: val(), statusHistory: arrayUnion({ status: val(), at: Date.now() }) });
+        if (act === "delst") await updateDoc(doc(db, "deliveries", id), { status: val(), updatedBy: S.user!.uid, statusHistory: arrayUnion({ status: val(), at: Date.now() }) });
         if (act.startsWith("rp-")) await adminReportAction(act, id, reports as unknown as Report[], document.querySelector<HTMLInputElement>(`[data-note="${id}"]`)?.value.trim() || "");
         toast(t("saved")); reload();
       } catch { toast("error"); }
