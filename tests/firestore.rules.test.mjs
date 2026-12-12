@@ -66,6 +66,7 @@ const order = (status = "placed", productId = "p1", price = 100) => ({
 });
 
 const asUser = (uid) => env.authenticatedContext(uid).firestore();
+const asVerifiedUser = (uid) => env.authenticatedContext(uid, { email_verified: true }).firestore();
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -207,7 +208,15 @@ test("customers cannot change their own privileged roles", async () => {
 });
 
 test("a customer can request a role, but the role is not granted immediately", async () => {
-  const db = asUser("buyer");
+  const unverifiedDb = asUser("buyer");
+  await assertFails(setDoc(doc(unverifiedDb, "roleRequests", "buyer_seller"), {
+    uid: "buyer",
+    role: "seller",
+    status: "pending",
+    createdAt: serverTimestamp()
+  }));
+
+  const db = asVerifiedUser("buyer");
   await assertSucceeds(getDoc(doc(db, "roleRequests", "buyer_seller")));
   await assertSucceeds(setDoc(doc(db, "roleRequests", "buyer_seller"), {
     uid: "buyer",
@@ -220,7 +229,7 @@ test("a customer can request a role, but the role is not granted immediately", a
 });
 
 test("only administrators can list role requests", async () => {
-  const buyerDb = asUser("buyer");
+  const buyerDb = asVerifiedUser("buyer");
   await assertSucceeds(setDoc(doc(buyerDb, "roleRequests", "buyer_seller"), {
     uid: "buyer",
     role: "seller",
@@ -236,7 +245,7 @@ test("only administrators can list role requests", async () => {
 });
 
 test("only an admin can approve a privileged role request", async () => {
-  const buyerDb = asUser("buyer");
+  const buyerDb = asVerifiedUser("buyer");
   await assertSucceeds(setDoc(doc(buyerDb, "roleRequests", "buyer_seller"), {
     uid: "buyer",
     role: "seller",
