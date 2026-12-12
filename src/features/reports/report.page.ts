@@ -1,5 +1,6 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../../core/firebase";
 import { getLang } from "../../core/i18n";
 import { S } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
@@ -21,7 +22,7 @@ const D: Record<string, [string, string]> = {
   st_open: ["Open", "খোলা"], st_dismissed: ["Dismissed", "খারিজ"], st_removed: ["Product removed", "পণ্য সরানো হয়েছে"], st_warned: ["Seller warned", "সেলারকে সতর্ক করা হয়েছে"],
 };
 
-export const rt = (k: string) => (D[k] ? D[k][getLang() === "en" ? 0 : 1] : k);
+export const rt = (k: string) => D[k] ? D[k][getLang() === "en" ? 0 : 1] : esc(k);
 
 export type Report = { id: string; productId: string; productName: string; sellerId: string; sellerName: string; reporterId: string; reporterName: string; reason: string; details: string; evidence: string[]; status: string; adminNote?: string };
 const REASONS = ["bad", "wrong", "fake", "scam", "other"];
@@ -29,8 +30,11 @@ const REASONS = ["bad", "wrong", "fake", "scam", "other"];
 const shrink = (f: File) => new Promise<string>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
   r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
-    const k = Math.min(1, 800 / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.7)); }; i.src = r.result as string; };
+    const k = Math.min(1, 600 / Math.max(i.width, i.height)), c = document.createElement("canvas");
+    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
+    const encoded = c.toDataURL("image/jpeg", 0.55);
+    if (encoded.length > 450000) { no(new Error("evidence_image_too_large")); return; }
+    ok(encoded); }; i.src = r.result as string; };
   r.readAsDataURL(f);
 });
 const message = (text: string) => ({ html: `${banner(rt("title"), rt("sub"), "bg-red-600")}<section class="mx-auto max-w-xl px-4 py-16 text-center"><p>${text}</p><a class="btn btn-primary mt-6" href="#/unimart">UniMart</a></section>` });
@@ -45,8 +49,9 @@ export async function reportPage(productId: string) {
   if (old?.exists()) return message(`${rt("already")} <b>${rt("st_" + (old.data() as Report).status)}</b>`);
 
   const os = await getDocs(query(collection(db, "orders"), where("customerId", "==", uid))).catch(() => null);
-  const bought = !!os?.docs.some((d) => ((d.data().items || []) as { productId: string }[]).some((i) => i.productId === productId));
-  if (!bought) return message(rt("only_buyers"));
+  const purchase = os?.docs.find((d) => d.data().status === "delivered" &&
+    ((d.data().items || []) as { productId: string }[]).some((i) => i.productId === productId));
+  if (!purchase) return message(rt("only_buyers"));
   return { html: `${banner(rt("title"), rt("sub"), "bg-red-600")}<section class="mx-auto max-w-xl px-4 py-8"><form id="rf" class="card grid gap-3"><p class="font-bold">${esc(p.name)}</p>
     <label class="grid gap-1 text-sm font-medium">${rt("reason")}<select id="rr" class="input">${REASONS.map((r) => `<option value="${r}">${rt("r_" + r)}</option>`).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${rt("details")}<textarea id="rd" class="input" rows="4" required maxlength="500"></textarea></label>
@@ -55,13 +60,13 @@ export async function reportPage(productId: string) {
   bind() {
     $<HTMLFormElement>("#rf").addEventListener("submit", async (e) => {
       e.preventDefault(); const msg = $("#msg"); msg.textContent = "";
-      const files = [...($<HTMLInputElement>("#ev").files || [])];
+      const files = Array.from($<HTMLInputElement>("#ev").files || []);
       if (files.length < 1 || files.length > 2 || files.some((f) => !/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > 3 * 1024 * 1024)) { msg.textContent = rt("bad_img"); return; }
       try {
         const evidence = await Promise.all(files.map(shrink));
-        await setDoc(doc(db, "reports", `${uid}_${productId}`), { productId, productName: p.name, sellerId: p.sellerId, sellerName: p.sellerName || "", reporterId: uid, reporterName: S.profile?.fullName || "",
+        await setDoc(doc(db, "reports", `${uid}_${productId}`), { orderId: purchase.id, productId, productName: p.name, sellerId: p.sellerId, sellerName: p.sellerName || "", reporterId: uid, reporterName: S.profile?.fullName || "",
           reason: $<HTMLSelectElement>("#rr").value, details: $<HTMLTextAreaElement>("#rd").value.trim(), evidence, status: "open", adminNote: "", createdAt: serverTimestamp() });
-        toast(rt("sent")); location.hash = `#/product?id=${productId}`;
+        toast(rt("sent")); location.hash = `#/product?id=${encodeURIComponent(productId)}`;
       } catch (er) { msg.textContent = (er as { code?: string }).code || "error"; }
     });
   } };
@@ -71,18 +76,24 @@ export const reportRow = (r: Report) => `<div class="card"><div class="flex flex
   <p class="mt-1 text-sm text-slate-500">${rt("seller")}: ${esc(r.sellerName)} · ${rt("by")}: ${esc(r.reporterName)}</p>
   <p class="mt-2 font-semibold">${rt("r_" + r.reason)}</p><p class="whitespace-pre-line text-slate-700">${esc(r.details)}</p>
   <div class="mt-3 flex flex-wrap gap-2">${(r.evidence || []).map((src) => `<img src="${esc(src)}" alt="" class="h-40 w-40 rounded-lg object-cover">`).join("")}</div>
-  ${r.status === "open" ? `<input data-note="${r.id}" class="input mt-3" maxlength="200" placeholder="${rt("note")}"><div class="mt-3 flex flex-wrap gap-2">
-    <button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-dismiss" data-id="${r.id}">${rt("dismiss")}</button><button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-warn" data-id="${r.id}">${rt("warn")}</button>
-    <button class="btn btn-primary bg-red-600 !py-1.5 text-sm hover:bg-red-700" data-act="rp-remove" data-id="${r.id}">${rt("remove")}</button></div>` : r.adminNote ? `<p class="mt-2 text-sm text-slate-500">${esc(r.adminNote)}</p>` : ""}</div>`;
+  ${r.status === "open" ? `<input data-note="${esc(r.id)}" class="input mt-3" maxlength="200" placeholder="${rt("note")}"><div class="mt-3 flex flex-wrap gap-2">
+    <button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-dismiss" data-id="${esc(r.id)}">${rt("dismiss")}</button><button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-warn" data-id="${r.id}">${rt("warn")}</button>
+    <button class="btn btn-primary bg-red-600 !py-1.5 text-sm hover:bg-red-700" data-act="rp-remove" data-id="${esc(r.id)}">${rt("remove")}</button></div>` : r.adminNote ? `<p class="mt-2 text-sm text-slate-500">${esc(r.adminNote)}</p>` : ""}</div>`;
 
 export async function adminReportAction(act: string, id: string, reports: Report[], note: string) {
   const r = reports.find((x) => x.id === id); if (!r) return;
   const status = act === "rp-dismiss" ? "dismissed" : act === "rp-warn" ? "warned" : "removed";
-  if (act === "rp-remove") await deleteDoc(doc(db, "products", r.productId)).catch(() => {});
-  await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedAt: serverTimestamp() });
+  if (act === "rp-remove") {
+    const removeProduct = httpsCallable<
+      { productId: string },
+      { deleted: boolean; imageDeleted: boolean }
+    >(functions, "adminDeleteProduct");
+    await removeProduct({ productId: r.productId });
+  }
+  await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
   const outcome = { dismissed: "no action was needed", warned: "the seller was warned", removed: "the product was removed" }[status];
   const outcomeBn = { dismissed: "কোনো পদক্ষেপের দরকার হয়নি", warned: "সেলারকে সতর্ক করা হয়েছে", removed: "পণ্যটি সরানো হয়েছে" }[status];
-  notify(r.reporterId, `Your report about "${r.productName}" was reviewed: ${outcome}.`, `"${r.productName}" নিয়ে আপনার রিপোর্ট দেখা হয়েছে: ${outcomeBn}।`);
-  if (act === "rp-warn") notify(r.sellerId, `A report about your product "${r.productName}" was reviewed by an admin. Please follow the marketplace rules.`, `আপনার "${r.productName}" পণ্য নিয়ে একটি রিপোর্ট অ্যাডমিন দেখেছেন। অনুগ্রহ করে মার্কেটপ্লেসের নিয়ম মেনে চলুন।`);
-  if (act === "rp-remove") notify(r.sellerId, `Your product "${r.productName}" was removed after a report.`, `রিপোর্টের পর আপনার "${r.productName}" পণ্যটি সরানো হয়েছে।`);
+  notify(r.reporterId, `Your report about "${r.productName}" was reviewed: ${outcome}.`, `"${r.productName}" নিয়ে আপনার রিপোর্ট দেখা হয়েছে: ${outcomeBn}।`, "report", id, status);
+  if (act === "rp-warn") notify(r.sellerId, `A report about your product "${r.productName}" was reviewed by an admin. Please follow the marketplace rules.`, `আপনার "${r.productName}" পণ্য নিয়ে একটি রিপোর্ট অ্যাডমিন দেখেছেন। অনুগ্রহ করে মার্কেটপ্লেসের নিয়ম মেনে চলুন।`, "report", id, status);
+  if (act === "rp-remove") notify(r.sellerId, `Your product "${r.productName}" was removed after a report.`, `রিপোর্টের পর আপনার "${r.productName}" পণ্যটি সরানো হয়েছে।`, "report", id, status);
 }

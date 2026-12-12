@@ -1,0 +1,94 @@
+name: UniCart CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unicart-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: TypeScript and production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Diagnose high-severity dependency advisories
+        shell: bash
+        run: |
+          npm audit --json > audit-report.json || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("audit-report.json", "utf8"));
+          console.log("NPM_AUDIT_SUMMARY", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            if (["high", "critical"].includes(item.severity)) {
+              console.log("NPM_AUDIT_FINDING", JSON.stringify({
+                name,
+                severity: item.severity,
+                isDirect: item.isDirect,
+                range: item.range,
+                via: (item.via ?? []).map((entry) => typeof entry === "string"
+                  ? entry
+                  : { name: entry.name, title: entry.title, url: entry.url, range: entry.range }),
+                fixAvailable: item.fixAvailable
+              }));
+            }
+          }
+          NODE
+      - run: npm run typecheck
+      - run: npm run build
+
+  functions:
+    name: Cloud Functions build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install Functions dependencies
+        working-directory: functions
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Build and test trusted checkout function
+        working-directory: functions
+        run: npm test
+
+      - name: Install Firebase CLI for emulator integration tests
+        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools
+      - name: Run callable, notification and account-cleanup integration tests
+        run: npx firebase emulators:exec --only auth,firestore,storage,functions --project demo-unicart "node --test functions/test/integration.test.mjs"
+
+  firestore-rules:
+    name: Firestore and Storage Rules emulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Firebase 13-compatible emulator test tools
+        run: npm install --no-save --package-lock=false firebase-tools @firebase/rules-unit-testing@6.0.0
+      - name: Run Firestore and Storage security regression tests
+        run: npx firebase emulators:exec --only firestore,storage --project demo-unicart "node --test tests/firestore.rules.test.mjs tests/storage.rules.test.mjs"

@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
@@ -13,7 +13,7 @@ const tcl = (c: string) => { const i = TCATS.indexOf(c); return i < 0 ? esc(c) :
 export const tbadge = (s: string) => `<span class="rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-task">${t("ts_" + s)}</span>`;
 const F = { q: "", cat: "" };
 const ts = (x?: { seconds: number }) => x?.seconds || 0;
-const card = (k: Task) => `<a href="#/task?id=${k.id}" class="card block transition hover:shadow-md"><div class="flex items-center justify-between gap-2">${tbadge(k.status)}<span class="text-lg font-extrabold">${money(k.budget)}</span></div>
+const card = (k: Task) => `<a href="#/task?id=${encodeURIComponent(k.id)}" class="card block transition hover:shadow-md"><div class="flex items-center justify-between gap-2">${tbadge(k.status)}<span class="text-lg font-extrabold">${money(k.budget)}</span></div>
   <h3 class="mt-2 font-bold">${esc(k.title)}</h3><p class="text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")}${k.deadline ? ` · ${t("due")} ${esc(k.deadline)}` : ""}</p></a>`;
 const docs = <T,>(s: { docs: { id: string; data: () => unknown }[] }) => s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
 
@@ -61,7 +61,7 @@ export async function taskPage(id: string) {
   let act = "";
   if (!S.user) act = `<a class="btn btn-primary" href="#/login">${t("login_first")}</a>`;
   else if (owner) {
-    act = `<h3 class="mt-6 text-lg font-bold">${t("applicants")}</h3><div class="mt-3 grid gap-3">${apps.map((a, i) => `<div class="card flex items-center justify-between gap-3 !p-3"><div><b>${esc(a.providerName)}</b><p class="text-sm text-slate-500">${esc(a.message)}</p></div>${k.status === "open" ? `<button class="btn btn-primary" data-sel="${i}">${t("select")}</button>` : a.status === "selected" ? tbadge("assigned") : ""}</div>`).join("") || `<p class="text-slate-500">${t("no_applicants")}</p>`}</div>
+    act = `<h3 class="mt-6 text-lg font-bold">${t("applicants")}</h3><div class="mt-3 grid gap-3">${apps.map((a, i) => `<div class="card flex items-center justify-between gap-3 !p-3"><div><b>${esc(a.providerName)}</b><p class="text-sm text-slate-500">${esc(a.message)}</p></div>${k.status === "open" ? `<button class="btn btn-primary" data-sel="${i}">${t("select")}</button>` : a.status === "selected" ? tbadge("assigned") : a.status === "rejected" ? `<span class="text-xs text-slate-500">${t("ts_rejected")}</span>` : ""}</div>`).join("") || `<p class="text-slate-500">${t("no_applicants")}</p>`}</div>
       <div class="mt-5 flex flex-wrap gap-2">${k.status === "in_progress" ? stBtn("completed", t("mark_done")) : ""}${["open", "assigned", "in_progress"].includes(k.status) ? stBtn("cancelled", t("cancel_task"), "btn-ghost") : ""}</div>`;
   } else if (prov) act = k.status === "assigned" ? stBtn("in_progress", t("mark_start")) : k.status === "in_progress" ? stBtn("completed", t("mark_done")) : "";
   else if (k.status === "open") {
@@ -73,19 +73,50 @@ export async function taskPage(id: string) {
     <h2 class="mt-3 text-2xl font-extrabold">${esc(k.title)}</h2><p class="mt-1 text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")} · ${t("due")} ${esc(k.deadline || "")}</p>
     <p class="mt-1 text-sm text-slate-500">${t("posted_by")} ${esc(k.customerName || "")}${k.providerName ? ` · ${t("assigned_to")}: ${esc(k.providerName)}` : ""}</p><p class="mt-4 whitespace-pre-line text-slate-700">${esc(k.description || "")}</p><div class="mt-6">${act}</div></div></section>`,
   bind() {
-    const upd = async (data: object) => { try { await updateDoc(doc(db, "tasks", id), { ...data, updatedAt: serverTimestamp() }); reload(); } catch { toast("error"); } };
+    const upd = async (data: object): Promise<boolean> => {
+      try {
+        await updateDoc(doc(db, "tasks", id), { ...data, updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
+        return true;
+      } catch {
+        toast("error");
+        return false;
+      }
+    };
     document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.addEventListener("click", async () => {
-      const st = b.dataset.st!; await upd({ status: st }); const other = owner ? k.providerId : k.customerId; if (other) notify(other, `Task "${k.title}" is now: ${en(st)}`, `টাস্ক "${k.title}" এখন: ${bn(st)}`);
+      const st = b.dataset.st!;
+      if (!(await upd({ status: st }))) return;
+      const other = owner ? k.providerId : k.customerId;
+      if (other) notify(other, `Task "${k.title}" is now: ${en(st)}`, `টাস্ক "${k.title}" এখন: ${bn(st)}`, "task", id, st);
+      reload();
     }));
     document.querySelectorAll<HTMLElement>("[data-sel]").forEach((b) => b.addEventListener("click", async () => {
-      const a = apps[+b.dataset.sel!]; await upd({ providerId: a.providerId, providerName: a.providerName, status: "assigned" });
-      await updateDoc(doc(db, "taskApplications", a.id), { status: "selected" }).catch(() => {}); notify(a.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`);
+      const application = apps[+b.dataset.sel!];
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "tasks", id), {
+          providerId: application.providerId,
+          providerName: application.providerName,
+          status: "assigned",
+          updatedBy: S.user!.uid,
+          updatedAt: serverTimestamp()
+        });
+        for (const applicant of apps) {
+          batch.update(doc(db, "taskApplications", applicant.id), {
+            status: applicant.id === application.id ? "selected" : "rejected"
+          });
+        }
+        await batch.commit();
+        notify(application.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`, "task", id, "assigned");
+        reload();
+      } catch {
+        toast("error");
+      }
     }));
-    $("#bp")?.addEventListener("click", async () => { await addRole("task_provider"); });
+    $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("task_provider"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } });
     $<HTMLFormElement>("#ap")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      await addDoc(collection(db, "taskApplications"), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
-      notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`); toast(t("applied")); reload();
+      await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
+      notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`, "taskApplication", `${id}_${S.user!.uid}`, "pending"); toast(t("applied")); reload();
     });
   } };
 }
@@ -93,7 +124,9 @@ export async function myTasksPage() {
   const uid = S.user!.uid, q = (c: string, f: string) => getDocs(query(collection(db, c), where(f, "==", uid))).catch(() => ({ docs: [] }));
   const [posted, assigned, apps] = await Promise.all([q("tasks", "customerId"), q("tasks", "providerId"), q("taskApplications", "providerId")]);
   const sort = (a: Task, b: Task) => ts(b.createdAt) - ts(a.createdAt);
+  const applicationStatus = (status: string) => status === "selected" ? t("app_selected")
+    : status === "rejected" ? t("ts_rejected") : t("app_pending");
   const sec = (title: string, body: string) => `<h2 class="mt-8 text-xl font-bold first:mt-0">${title}</h2><div class="mt-3 grid gap-3 sm:grid-cols-2">${body || `<p class="text-slate-500">${t("no_tasks")}</p>`}</div>`;
   return { html: `<section class="mx-auto max-w-5xl px-4 py-10">${sec(t("tasks_posted"), docs<Task>(posted).sort(sort).map(card).join(""))}${sec(t("tasks_assigned"), docs<Task>(assigned).sort(sort).map(card).join(""))}
-    ${sec(t("my_apps"), docs<App>(apps).map((a) => `<a href="#/task?id=${a.taskId}" class="card block"><b>${esc(a.taskTitle)}</b><p class="text-sm text-slate-500">${a.status}</p></a>`).join(""))}</section>` };
+    ${sec(t("my_apps"), docs<App>(apps).map((a) => `<a href="#/task?id=${encodeURIComponent(a.taskId)}" class="card block"><b>${esc(a.taskTitle)}</b><p class="text-sm text-slate-500">${applicationStatus(a.status)}</p></a>`).join(""))}</section>` };
 }

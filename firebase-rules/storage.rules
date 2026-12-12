@@ -1,0 +1,51 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function approvedSeller() {
+      return signedIn()
+        && request.auth.token.get('suspended', false) == false
+        && request.auth.token.roles is list
+        && 'seller' in request.auth.token.roles;
+    }
+
+    function validImageUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 3 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /products/{sellerId}/{fileName} {
+      // Product photos are public, but only an active, admin-approved seller may upload.
+      allow read: if true;
+      allow create, update: if approvedSeller()
+        && request.auth.uid == sellerId
+        && validImageUpload();
+      allow delete: if signedIn()
+        && request.auth.uid == sellerId;
+    }
+
+    match /profiles/{uid}/{fileName} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      // Keep one fixed object per profile to prevent unlimited user-owned image uploads.
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && fileName == 'profile.jpg'
+        && validImageUpload();
+      allow delete: if signedIn()
+        && request.auth.uid == uid
+        && fileName == 'profile.jpg';
+    }
+
+    // Report evidence is currently stored in Firestore as compressed images.
+    // Keep this unused Storage path closed until a trusted upload flow is implemented.
+    match /reports/{uid}/{reportId}/{fileName} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+  }
+}

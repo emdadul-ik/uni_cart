@@ -1,4 +1,4 @@
-import { addDoc, arrayUnion, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { arrayUnion, collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, t } from "../../core/i18n";
 import { image } from "../../core/images";
@@ -12,10 +12,25 @@ export const DELIVERY_STEPS = ["booked", "pickup_confirmed", "picked_up", "in_tr
 const FEES: Record<string, number> = { small: 40, medium: 70, large: 120 };
 
 type Place = { text: string; lat: number | null; lng: number | null };
+type DeliveryPrivate = {
+  customerId: string;
+  sender: { name: string; phone: string };
+  receiver: { name: string; phone: string };
+  pickupLocation: Place;
+  destination: Place;
+  parcelDetails: { type: string; size: string; description: string; instructions: string };
+};
 export type Delivery = {
-  id: string; trackingId: string; sender: { name: string; phone: string }; receiver: { name: string; phone: string };
-  pickupLocation: Place; destination: Place; parcelDetails: { type: string; size: string; description: string; instructions: string };
-  deliveryFee: number; customerId: string; deliveryPartnerId: string | null; status: string; statusHistory: { status: string; at: number }[];
+  id: string; trackingId: string; customerId: string; deliveryPartnerId: string | null;
+  status: string; statusHistory: { status: string; at: number }[];
+  deliveryFee: number; parcelType: string; parcelSize: string;
+  pickupApprox: string; destinationApprox: string; partnerVisible: boolean;
+  // Optional fields support older records that predate deliveryPrivate separation.
+  sender?: DeliveryPrivate["sender"];
+  receiver?: DeliveryPrivate["receiver"];
+  pickupLocation?: Place;
+  destination?: Place;
+  parcelDetails?: DeliveryPrivate["parcelDetails"];
 };
 declare const google: any;
 
@@ -39,12 +54,15 @@ const UD: Record<string, [string, string]> = {
   f2: ["Easy Tracking", "সহজ ট্র্যাকিং"], f2d: ["Track every delivery", "প্রতিটি ডেলিভারি ট্র্যাক করুন"],
   f3: ["Reliable Service", "নির্ভরযোগ্য সেবা"], f3d: ["Careful parcel handling", "যত্নের সঙ্গে পার্সেল সামলানো"],
   tag: ["Powered by UniMart – Making Everyday Delivery Easier.", "ইউনিমার্ট-এর পক্ষ থেকে – প্রতিদিনের ডেলিভারি আরও সহজ।"],
+  approx_area: ["Approx. area", "আনুমানিক এলাকা"],
+  details_after_accept: ["Exact location is shared after acceptance.", "গ্রহণ করার পর সঠিক ঠিকানা দেখানো হবে।"],
+  contact_after_accept: ["Contact details are shared after acceptance.", "গ্রহণ করার পর যোগাযোগের তথ্য দেখানো হবে।"],
 };
 const dt = (k: string) => UD[k][getLang() === "en" ? 0 : 1];
 
 function deliveryHero() {
   const pic = image("delivery-hero");
-  const art = pic ? `<img src="${pic}" alt="UniDelivery" class="w-full rounded-2xl shadow-lg">`
+  const art = pic ? `<img src="${esc(pic)}" alt="UniDelivery" class="w-full rounded-2xl shadow-lg">`
     : `<svg viewBox="0 0 400 260" role="img" aria-label="Parcel route from pickup A to destination B" class="w-full rounded-2xl bg-white/10">
         <path d="M60 200 C 130 60, 260 240, 340 70" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="3 12" stroke-linecap="round"/>
         <circle cx="60" cy="200" r="16" fill="#fff"/><text x="60" y="206" text-anchor="middle" font-size="16" font-weight="700" fill="#5B21B6">A</text>
@@ -97,14 +115,39 @@ export function unideliveryPage() {
 
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
       e.preventDefault(); const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim(), size = $<HTMLSelectElement>("#sz").value;
-      const trackingId = "UC-" + Math.random().toString(36).slice(2, 10).toUpperCase();
+      const deliveryRef = doc(collection(db, "deliveries"));
+      const trackingId = "UC-" + deliveryRef.id;
       try {
-        await addDoc(collection(db, "deliveries"), {
-          trackingId, sender: { name: v("sn"), phone: v("sp") }, receiver: { name: v("rn"), phone: v("rp") },
-          pickupLocation: { text: v("pk"), lat: pos.pk?.lat ?? null, lng: pos.pk?.lng ?? null }, destination: { text: v("dt"), lat: pos.ds?.lat ?? null, lng: pos.ds?.lng ?? null },
-          parcelDetails: { type: $<HTMLSelectElement>("#ty").value, size, description: v("ds"), instructions: v("ins") }, deliveryFee: FEES[size],
-          customerId: S.user!.uid, deliveryPartnerId: null, status: "booked", statusHistory: [{ status: "booked", at: Date.now() }], createdAt: serverTimestamp(),
+        const batch = writeBatch(db);
+        batch.set(deliveryRef, {
+          trackingId,
+          customerId: S.user!.uid,
+          deliveryPartnerId: null,
+          status: "booked",
+          statusHistory: [{ status: "booked", at: Date.now() }],
+          deliveryFee: FEES[size],
+          parcelType: $<HTMLSelectElement>("#ty").value,
+          parcelSize: size,
+          pickupApprox: pos.pk ? `${pos.pk.lat.toFixed(2)}, ${pos.pk.lng.toFixed(2)}` : "",
+          destinationApprox: pos.ds ? `${pos.ds.lat.toFixed(2)}, ${pos.ds.lng.toFixed(2)}` : "",
+          partnerVisible: true,
+          createdAt: serverTimestamp()
         });
+        batch.set(doc(db, "deliveryPrivate", deliveryRef.id), {
+          customerId: S.user!.uid,
+          sender: { name: v("sn"), phone: v("sp") },
+          receiver: { name: v("rn"), phone: v("rp") },
+          pickupLocation: { text: v("pk"), lat: pos.pk?.lat ?? null, lng: pos.pk?.lng ?? null },
+          destination: { text: v("dt"), lat: pos.ds?.lat ?? null, lng: pos.ds?.lng ?? null },
+          parcelDetails: {
+            type: $<HTMLSelectElement>("#ty").value,
+            size,
+            description: v("ds"),
+            instructions: v("ins")
+          },
+          createdAt: serverTimestamp()
+        });
+        await batch.commit();
         toast(`${t("booked_ok")} ${trackingId}`); location.hash = "#/deliveries";
       } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
     });
@@ -115,33 +158,77 @@ const docsOf = (s: { docs: { id: string; data: () => unknown }[] } | null) => (s
 const timeline = (d: Delivery) => d.status === "cancelled" ? `<span class="rounded-full bg-red-50 px-3 py-1 text-sm font-semibold text-red-700">${t("ds_cancelled")}</span>`
   : `<ol class="mt-3 grid gap-1 text-sm">${DELIVERY_STEPS.map((s, i) => { const on = i <= DELIVERY_STEPS.indexOf(d.status); return `<li class="flex items-center gap-2 ${on ? "font-semibold text-violet-700" : "text-slate-400"}"><span aria-hidden="true">${on ? "✓" : "○"}</span>${t("ds_" + s)}</li>`; }).join("")}</ol>`;
 let trackId = "";
-const dcard = (d: Delivery, actions = "") => `<div class="card"><div class="flex flex-wrap items-center justify-between gap-2"><b>${esc(d.trackingId)}</b><span class="font-bold">${money(d.deliveryFee)}</span></div>
-  <p class="mt-1 text-sm text-slate-600">${esc(d.pickupLocation.text)} → ${esc(d.destination.text)}</p><p class="text-sm text-slate-500">${esc(d.receiver.name)} · ${esc(d.receiver.phone)}</p>${timeline(d)}<div class="mt-3 flex gap-2">${actions}</div></div>`;
+const dcard = (d: Delivery, actions = "", privateInfo: DeliveryPrivate | null = null) => {
+  const pickup = privateInfo?.pickupLocation.text
+    || (d.pickupApprox ? `${dt("approx_area")}: ${d.pickupApprox}` : dt("details_after_accept"));
+  const destination = privateInfo?.destination.text
+    || (d.destinationApprox ? `${dt("approx_area")}: ${d.destinationApprox}` : dt("details_after_accept"));
+  const receiver = privateInfo
+    ? `${privateInfo.receiver.name} · ${privateInfo.receiver.phone}`
+    : dt("contact_after_accept");
+  return `<div class="card"><div class="flex flex-wrap items-center justify-between gap-2"><b>${esc(d.trackingId)}</b><span class="font-bold">${money(d.deliveryFee)}</span></div>
+  <p class="mt-1 text-sm text-slate-600">${esc(pickup)} → ${esc(destination)}</p><p class="text-sm text-slate-500">${esc(receiver)}</p>${timeline(d)}<div class="mt-3 flex gap-2">${actions}</div></div>`;
+};
 
 export async function deliveriesPage() {
   const uid = S.user!.uid, partner = hasRole("delivery_partner");
   const get = (...c: ReturnType<typeof where>[]) => getDocs(query(collection(db, "deliveries"), ...c)).catch(() => null);
-  const [mine, avail, assigned] = await Promise.all([get(where("customerId", "==", uid)), partner ? get(where("status", "==", "booked"), where("deliveryPartnerId", "==", null)) : null, partner ? get(where("deliveryPartnerId", "==", uid)) : null]);
-  const my = docsOf(mine).sort((a, b) => (b.statusHistory[0]?.at || 0) - (a.statusHistory[0]?.at || 0));
-  const found = trackId ? my.find((d) => d.trackingId.toUpperCase() === trackId.toUpperCase()) : null;
+  const [mine, avail, assigned] = await Promise.all([
+    get(where("customerId", "==", uid)),
+    partner ? get(where("status", "==", "booked"), where("deliveryPartnerId", "==", null), where("partnerVisible", "==", true)) : null,
+    partner ? get(where("deliveryPartnerId", "==", uid)) : null
+  ]);
+  const fetchPrivate = async (delivery: Delivery): Promise<DeliveryPrivate | null> => {
+    const legacyDetails = (): DeliveryPrivate | null => {
+      if (!delivery.sender || !delivery.receiver ||
+          !delivery.pickupLocation || !delivery.destination || !delivery.parcelDetails) return null;
+      return {
+        customerId: delivery.customerId,
+        sender: delivery.sender,
+        receiver: delivery.receiver,
+        pickupLocation: delivery.pickupLocation,
+        destination: delivery.destination,
+        parcelDetails: delivery.parcelDetails
+      };
+    };
+    try {
+      const snapshot = await getDoc(doc(db, "deliveryPrivate", delivery.id));
+      return snapshot.exists()
+        ? snapshot.data() as DeliveryPrivate
+        : legacyDetails();
+    } catch {
+      // Existing assigned/customer-owned records can still contain their private
+      // details on the legacy parent document. The Rules already restrict that read.
+      return legacyDetails();
+    }
+  };
+  const myRows = docsOf(mine).sort((a, b) => (b.statusHistory[0]?.at || 0) - (a.statusHistory[0]?.at || 0));
+  const assignedRows = docsOf(assigned);
+  const [myDetails, assignedDetails] = await Promise.all([
+    Promise.all(myRows.map(fetchPrivate)),
+    Promise.all(assignedRows.map(fetchPrivate))
+  ]);
+  const my = myRows.map((delivery, i) => ({ delivery, privateInfo: myDetails[i] }));
+  const assignedMine = assignedRows.map((delivery, i) => ({ delivery, privateInfo: assignedDetails[i] }));
+  const found = trackId ? my.find((row) => row.delivery.trackingId.toUpperCase() === trackId.toUpperCase()) : null;
   const sec = (title: string, body: string) => `<h2 class="mt-8 text-xl font-bold">${title}</h2><div class="mt-3 grid gap-3 md:grid-cols-2">${body || `<p class="text-slate-500">${t("no_deliveries")}</p>`}</div>`;
-  const cancelBtn = (d: Delivery) => d.status === "booked" ? `<button class="btn btn-ghost !py-1.5 text-sm" data-cancel="${d.id}" data-cid="${d.customerId}">${t("cancel_booking")}</button>` : "";
-  const nextBtn = (d: Delivery) => d.status !== "delivered" && d.status !== "cancelled" ? `<button class="btn btn-primary !py-1.5 text-sm" data-nx="${d.id}" data-cid="${d.customerId}" data-cur="${d.status}">${t("next_step")}</button>` : "";
+  const cancelBtn = (d: Delivery) => d.status === "booked" ? `<button class="btn btn-ghost !py-1.5 text-sm" data-cancel="${esc(d.id)}" data-cid="${esc(d.customerId)}">${t("cancel_booking")}</button>` : "";
+  const nextBtn = (d: Delivery) => d.status !== "delivered" && d.status !== "cancelled" ? `<button class="btn btn-primary !py-1.5 text-sm" data-nx="${esc(d.id)}" data-cid="${esc(d.customerId)}" data-cur="${esc(d.status)}">${t("next_step")}</button>` : "";
   return { html: `${banner("UniDelivery", t("ud_sub"), "bg-violet-800")}<section class="mx-auto max-w-5xl px-4 py-8">
     <form id="tr" class="flex gap-2"><input id="tid" class="input" placeholder="${t("track_id")} (UC-XXXXXXXX)" aria-label="${t("track_id")}" value="${esc(trackId)}"><button class="btn btn-primary bg-violet-700 hover:bg-violet-800">${t("track")}</button></form>
-    ${trackId ? `<div class="mt-4">${found ? dcard(found) : `<p class="text-slate-500">${t("not_found")}</p>`}</div>` : ""}
-    ${sec(t("my_deliveries"), my.map((d) => dcard(d, cancelBtn(d))).join(""))}
-    ${partner ? sec(t("avail_req"), docsOf(avail).map((d) => dcard(d, `<button class="btn btn-primary !py-1.5 text-sm" data-acc="${d.id}" data-cid="${d.customerId}">${t("accept")}</button>`)).join("")) + sec(t("assigned_me"), docsOf(assigned).map((d) => dcard(d, nextBtn(d))).join(""))
+    ${trackId ? `<div class="mt-4">${found ? dcard(found.delivery, "", found.privateInfo) : `<p class="text-slate-500">${t("not_found")}</p>`}</div>` : ""}
+    ${sec(t("my_deliveries"), my.map(({ delivery, privateInfo }) => dcard(delivery, cancelBtn(delivery), privateInfo)).join(""))}
+    ${partner ? sec(t("avail_req"), docsOf(avail).map((d) => dcard(d, `<button class="btn btn-primary !py-1.5 text-sm" data-acc="${esc(d.id)}" data-cid="${esc(d.customerId)}">${t("accept")}</button>`)).join("")) + sec(t("assigned_me"), assignedMine.map(({ delivery, privateInfo }) => dcard(delivery, nextBtn(delivery), privateInfo)).join(""))
       : `<div class="card mt-8"><button id="bp" class="btn btn-primary">${t("become_partner")}</button></div>`}</section>`,
   bind() {
 
     const push = async (id: string, status: string, cid: string, extra: object = {}) => {
-      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra }); notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`); reload(); } catch { toast("error"); }
+      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), updatedBy: uid, ...extra }); if (status !== "cancelled") notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`, "delivery", id, status); reload(); } catch { toast("error"); }
     };
     $<HTMLFormElement>("#tr").addEventListener("submit", (e) => { e.preventDefault(); trackId = $<HTMLInputElement>("#tid").value.trim(); reload(); });
     document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b.dataset.cancel!, "cancelled", b.dataset.cid!)));
-    document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => push(b.dataset.acc!, "pickup_confirmed", b.dataset.cid!, { deliveryPartnerId: uid })));
+    document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => push(b.dataset.acc!, "pickup_confirmed", b.dataset.cid!, { deliveryPartnerId: uid, partnerVisible: false })));
     document.querySelectorAll<HTMLElement>("[data-nx]").forEach((b) => b.addEventListener("click", () => push(b.dataset.nx!, DELIVERY_STEPS[Math.min(DELIVERY_STEPS.indexOf(b.dataset.cur!) + 1, 5)], b.dataset.cid!)));
-    $("#bp")?.addEventListener("click", () => addRole("delivery_partner"));
+    $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("delivery_partner"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } });
   } };
 }

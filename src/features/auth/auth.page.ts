@@ -21,11 +21,10 @@ export function loginPage() {
   } };
 }
 export function signupPage() {
-  const roles = ["seller", "task_provider", "delivery_partner"].map((r) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" value="${r}" class="role h-4 w-4"> ${t("r_" + r)}</label>`).join("");
-  return { html: `<section class="mx-auto max-w-md px-4 py-14"><div class="card"><h1 class="text-2xl font-bold">${t("create_acc")}</h1><div class="mt-5">${gBtn}
+    return { html: `<section class="mx-auto max-w-md px-4 py-14"><div class="card"><h1 class="text-2xl font-bold">${t("create_acc")}</h1><div class="mt-5">${gBtn}
     <form id="f" class="grid gap-3">${field("fn", t("full_name"), "text", 'autocomplete="name" maxlength="60"')}${field("em", t("email"), "email", 'autocomplete="email"')}${field("ph", t("phone"), "tel", 'autocomplete="tel"')}
     ${field("pw", t("password"), "password", 'minlength="6" autocomplete="new-password"')}${field("pw2", t("confirm_pw"), "password", 'minlength="6" autocomplete="new-password"')}
-    <fieldset class="grid gap-2"><legend class="text-sm font-medium">${t("also_i_want")}</legend>${roles}</fieldset>
+    <p class="text-xs text-slate-500">${t("verify_email_role_note")}</p>
     <p id="msg" role="alert"></p><button class="btn btn-primary">${t("signup")}</button></form>
     <p class="mt-4 text-sm text-slate-600">${t("have_account")} <a class="font-semibold text-brand" href="#/login">${t("login")}</a></p></div></div></section>`,
   bind() {
@@ -34,8 +33,7 @@ export function signupPage() {
     $<HTMLFormElement>("#f").addEventListener("submit", (e) => {
       e.preventDefault();
       if ($<HTMLInputElement>("#pw").value !== $<HTMLInputElement>("#pw2").value) return err(new Error(t("pw_mismatch")));
-      const extraRoles = [...document.querySelectorAll<HTMLInputElement>(".role:checked")].map((c) => c.value);
-      signUpEmail({ fullName: v("fn"), email: v("em"), phone: v("ph"), password: $<HTMLInputElement>("#pw").value, extraRoles }).then(done).catch(err);
+      signUpEmail({ fullName: v("fn"), email: v("em"), phone: v("ph"), password: $<HTMLInputElement>("#pw").value }).then(() => { location.hash = "#/dashboard"; }).catch(err);
     });
   } };
 }

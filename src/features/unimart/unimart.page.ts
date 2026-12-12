@@ -1,16 +1,17 @@
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { $, esc, toast } from "../../core/ui";
-import { addToCart, changeQty, clearCart, getCart } from "./cart.service";
+import { addToCart, changeQty, clearCart, getCart, updateCartDetails } from "./cart.service";
 import { S } from "../../core/state";
 import { rt } from "../reports/report.page";
 import { reviewsBlock } from "../reviews/review.page";
 
-export type Product = { id: string; name: string; description: string; price: number; category: string; imageURL: string; sellerId: string; sellerName: string; condition: string; available: boolean };
+export type Product = { id: string; name: string; description: string; price: number; category: string; imageURL: string; sellerId: string; sellerName: string; condition: string; available: boolean; stockQty?: number };
 export const CATS = ["Groceries", "Food & Snacks", "Beverages", "Personal Care", "Stationery", "Daily Essentials", "Second-Hand Products"];
 export const catLabel = (c: string) => { const i = CATS.indexOf(c); return i < 0 ? esc(c) : t("c" + i); };
-export const money = (n: number) => "৳" + n;
+export const money = (n: number) => "৳" + (typeof n === "number" && Number.isFinite(n) ? n : 0);
 let cache: { at: number; list: Product[] } | null = null;
 export const clearCache = () => { cache = null; };
 
@@ -26,16 +27,20 @@ export const img = (p: { imageURL?: string; name: string }, c = "aspect-[4/3] w-
 const F = { q: "", cat: "", min: "", max: "", sort: "new" };
 const banner = (sub: string) => `<section class="bg-mart text-white"><div class="mx-auto max-w-6xl px-4 py-10"><h1 class="text-3xl font-extrabold">UniMart</h1><p class="mt-2 max-w-2xl text-blue-100">${sub}</p></div></section>`;
 
+const hasVerifiedStock = (p: Product) => Number.isInteger(p.stockQty) && (p.stockQty as number) >= 0 && (p.stockQty as number) <= 100000 && p.available === ((p.stockQty as number) > 0);
+const canPurchase = (p: Product) => hasVerifiedStock(p) && (p.stockQty as number) > 0 && p.available === true;
+const productAvailabilityLabel = (p: Product) => !hasVerifiedStock(p) ? t("stock_unverified") : t(canPurchase(p) ? "in_stock" : "out_stock");
+
 const card = (p: Product) => `<div class="card flex flex-col !p-3">${img(p)}
-  <div class="mt-3 flex items-center justify-between text-xs"><span class="font-semibold text-mart">${catLabel(p.category)}</span><span class="${p.available ? "text-deliver" : "text-red-600"}">${t(p.available ? "in_stock" : "out_stock")}</span></div>
+  <div class="mt-3 flex items-center justify-between text-xs"><span class="font-semibold text-mart">${catLabel(p.category)}</span><span class="${canPurchase(p) ? "text-deliver" : "text-red-600"}">${productAvailabilityLabel(p)}</span></div>
   <div class="mt-1 font-semibold">${esc(p.name)}</div>
   <div class="text-xs text-slate-500">${t("sold_by")} ${esc(p.sellerName || "")}${p.category === CATS[6] ? ` · ${t("cn_" + (p.condition || "good"))}` : ""}</div>
   <div class="mt-1 text-lg font-extrabold">${money(p.price)}</div>
-  <div class="mt-auto flex gap-2 pt-3"><a href="#/product?id=${p.id}" class="btn btn-ghost !px-3 !py-2 flex-1 text-sm">${t("details")}</a><button data-add="${p.id}" class="btn btn-primary !px-3 !py-2 flex-1 text-sm" ${p.available ? "" : "disabled"}>${t("add_cart")}</button></div></div>`;
+  <div class="mt-auto flex gap-2 pt-3"><a href="#/product?id=${encodeURIComponent(p.id)}" class="btn btn-ghost !px-3 !py-2 flex-1 text-sm">${t("details")}</a><button data-add="${esc(p.id)}" class="btn btn-primary !px-3 !py-2 flex-1 text-sm" ${canPurchase(p) ? "" : "disabled"}>${t("add_cart")}</button></div></div>`;
 
 function bindAdd(list: Product[]) {
   document.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => b.addEventListener("click", () => {
-    const p = list.find((x) => x.id === b.dataset.add); if (p) { addToCart(p); toast(t("added")); }
+    const p = list.find((x) => x.id === b.dataset.add); if (p) { toast(addToCart(p) ? t("added") : "Cart limit reached: 15 different products."); }
   }));
 }
 
@@ -67,35 +72,119 @@ export async function productPage(id: string) {
   const rv = await reviewsBlock(pr.id, pr.sellerId);
   return { html: `${banner(t("um_sub"))}<section class="mx-auto grid max-w-5xl gap-8 px-4 py-10 md:grid-cols-2">${img(pr, "w-full rounded-2xl object-cover aspect-square")}
     <div><div class="text-sm font-semibold text-mart">${catLabel(pr.category)}</div><h2 class="mt-1 text-3xl font-extrabold">${esc(pr.name)}</h2><div class="mt-3 text-3xl font-extrabold">${money(pr.price)}</div>
-    <p class="mt-2 ${pr.available ? "text-deliver" : "text-red-600"} font-semibold">${t(pr.available ? "in_stock" : "out_stock")}</p>
+    <p class="mt-2 ${canPurchase(pr) ? "text-deliver" : "text-red-600"} font-semibold">${productAvailabilityLabel(pr)}</p>${!hasVerifiedStock(pr) ? `<p class="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">${t("stock_unverified_note")}</p>` : ""}
     <dl class="mt-4 grid gap-1 text-sm"><div><dt class="inline font-semibold">${t("sold_by")}:</dt> <dd class="inline">${esc(pr.sellerName || "")}</dd></div>${pr.category === CATS[6] ? `<div><dt class="inline font-semibold">${t("cond")}:</dt> <dd class="inline">${t("cn_" + (pr.condition || "good"))}</dd></div>` : ""}</dl>
     <h3 class="mt-5 font-bold">${t("desc")}</h3><p class="mt-1 whitespace-pre-line text-slate-600">${esc(pr.description || "")}</p>
-    <button id="ad" class="btn btn-primary mt-6" ${pr.available ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${pr.id}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
-  bind() { $("#ad").addEventListener("click", () => { addToCart(pr); toast(t("added")); }); rv.bind(); } };
+    <button id="ad" class="btn btn-primary mt-6" ${canPurchase(pr) ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${encodeURIComponent(pr.id)}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
+  bind() { $("#ad").addEventListener("click", () => { toast(addToCart(pr) ? t("added") : "Cart limit reached: 15 different products."); }); rv.bind(); } };
 }
+function checkoutRequestId(uid: string, fingerprint: string): string {
+  const key = `unicart_checkout:${uid}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null") as
+      { fingerprint?: string; id?: string } | null;
+    if (saved?.fingerprint === fingerprint &&
+        typeof saved.id === "string" &&
+        /^[A-Za-z0-9_-]{20,64}$/.test(saved.id)) {
+      return saved.id;
+    }
+  } catch {
+    // Ignore malformed or unavailable local storage and create a fresh key.
+  }
+
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  try {
+    localStorage.setItem(key, JSON.stringify({ fingerprint, id }));
+  } catch {
+    // The current page can still retry with the in-memory ID.
+  }
+  return id;
+}
+
 export function cartPage() {
   const c = getCart(), total = c.reduce((s, i) => s + i.price * i.qty, 0);
+  const createCheckout = httpsCallable<{
+    checkoutId: string;
+    items: Array<{ productId: string; qty: number; expectedPrice: number }>;
+    deliveryAddress: string;
+    phone: string;
+  }, { orderIds: string[]; totalAmount: number; replayed: boolean }>(functions, "createCheckout");
   const rows = c.map((i) => `<div class="card flex items-center gap-3 !p-3">${img(i, "h-16 w-16 rounded-lg object-cover")}<div class="flex-1"><div class="font-semibold">${esc(i.name)}</div><div class="text-sm text-slate-500">${money(i.price)}</div></div>
-    <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:1" aria-label="+">+</button></div>
-    <button class="text-sm text-red-600" data-q="${i.id}:${-i.qty}">${t("remove")}</button></div>`).join("");
+    <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${encodeURIComponent(i.id)}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${encodeURIComponent(i.id)}:1" aria-label="+">+</button></div>
+    <button class="text-sm text-red-600" data-q="${encodeURIComponent(i.id)}:${-i.qty}">${t("remove")}</button></div>`).join("");
   const form = S.user ? `<form id="co" class="card grid gap-3"><label class="grid gap-1 text-sm font-medium">${t("addr")}<input id="ad" class="input" required maxlength="120"></label>
     <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" required value="${esc(S.profile?.phone || "")}"></label><p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary">${t("checkout")}</button></form>`
     : `<div class="card"><p>${t("login_to_order")}</p><a href="#/login" class="btn btn-primary mt-3">${t("login")}</a></div>`;
   return { html: `${banner(t("cart"))}<section class="mx-auto max-w-3xl px-4 py-8">${c.length ? `<div class="grid gap-3">${rows}</div><div class="my-5 flex justify-between text-xl font-extrabold"><span>${t("total")}</span><span>${money(total)}</span></div>${form}` : `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><p class="text-slate-500">${t("cart_empty")}</p><a href="#/unimart" class="btn btn-primary mt-4">${t("continue_shop")}</a></div>`}</section>`,
   bind() {
-    document.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => b.addEventListener("click", () => { const [id, d] = b.dataset.q!.split(":"); changeQty(id, +d); }));
+    document.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => b.addEventListener("click", () => { const [encodedId, d] = b.dataset.q!.split(":"); try { changeQty(decodeURIComponent(encodedId), +d); } catch { return; } }));
     $<HTMLFormElement>("#co")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
 
-        const by: Record<string, typeof c> = {}; c.forEach((i) => (by[i.sellerId] ??= []).push(i));
-        for (const [sid, items] of Object.entries(by)) {
-          await addDoc(collection(db, "orders"), { customerId: S.user!.uid, customerName: S.profile?.fullName || S.user!.displayName || "", sellerId: sid,
-            items: items.map((i) => ({ productId: i.id, name: i.name, price: i.price, qty: i.qty })), totalAmount: items.reduce((s, i) => s + i.price * i.qty, 0),
-            deliveryAddress: $<HTMLInputElement>("#ad").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), status: "placed", createdAt: serverTimestamp() });
+        const address = $<HTMLInputElement>("#ad").value.trim();
+        const phone = $<HTMLInputElement>("#ph").value.trim();
+        if (!address || address.length > 120 || !phone || phone.length > 30) throw new Error("invalid_delivery_details");
+
+        if (c.length > 15) throw new Error("Please place up to 15 different products per order batch.");
+        // Never trust localStorage prices or seller IDs: re-read every product before checkout.
+        const verified = await Promise.all(c.map(async (item) => {
+          const productSnap = await getDoc(doc(db, "products", item.id));
+          if (!productSnap.exists()) throw new Error("product_unavailable");
+          const product = productSnap.data();
+          if (product.available !== true || typeof product.price !== "number" ||
+              product.price <= 0 || typeof product.sellerId !== "string" ||
+              typeof product.name !== "string" || !Number.isInteger(item.qty) ||
+              item.qty < 1 || item.qty > 20) throw new Error("product_unavailable");
+          if (!Number.isInteger(product.stockQty) || product.stockQty < 0) {
+            throw new Error(`Inventory is not configured for "${product.name}". Ask the seller to set the actual stock count.`);
+          }
+          if (product.stockQty < item.qty) {
+            throw new Error(`Not enough stock for "${product.name}". Available: ${product.stockQty}.`);
+          }
+          return { item, product };
+        }));
+
+        const refreshedDetails = verified.map(({ item, product }) => ({
+          id: item.id,
+          name: product.name,
+          price: product.price,
+          imageURL: typeof product.imageURL === "string" ? product.imageURL : "",
+          sellerId: product.sellerId
+        }));
+        const cartNeedsReview = verified.some(({ item, product }) =>
+          item.name !== product.name || item.price !== product.price || item.sellerId !== product.sellerId
+        );
+        if (cartNeedsReview) {
+          updateCartDetails(refreshedDetails);
+          toast(t("cart_prices_updated"));
+          return;
         }
+
+        // Final price and stock checks, inventory decrement, and order creation
+        // run inside one trusted Firestore transaction on the server.
+        const checkoutItems = verified.map(({ item, product }) => ({
+          productId: item.id,
+          qty: item.qty,
+          expectedPrice: product.price
+        }));
+        const fingerprint = JSON.stringify({
+          items: [...checkoutItems].sort((a, b) => a.productId.localeCompare(b.productId)),
+          deliveryAddress: address,
+          phone
+        });
+        const checkoutId = checkoutRequestId(S.user!.uid, fingerprint);
+
+        await createCheckout({
+          checkoutId,
+          items: checkoutItems,
+          deliveryAddress: address,
+          phone
+        });
+        try { localStorage.removeItem(`unicart_checkout:${S.user!.uid}`); } catch { /* non-fatal */ }
         location.hash = "#/orders"; clearCart();
-      } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
+      } catch (er) { const error = er as { code?: string; message?: string }; $("#msg").textContent = error.message || error.code || "error"; }
     });
   } };
 }
