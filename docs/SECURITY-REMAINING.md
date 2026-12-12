@@ -10,20 +10,21 @@ This document records work that must be completed before treating UniCart as pro
 - Client order creation is blocked by Firestore Rules; only the trusted Cloud Function can create new orders.
 - Seller product forms now require an explicit stock quantity; availability is derived from stock.
 - Private delivery contact and exact address details stored separately from partner-visible request summaries.
-- Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Profile images use one fixed object name per user to avoid unlimited profile-image objects.
+- Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Product image uploads additionally require an active, admin-approved seller; profile images use one fixed object name per user.
 - Firestore composite indexes for delivery and task-application queries.
 - Firestore and Storage emulator regression tests, plus TypeScript/build checks in GitHub Actions.
 - Route-level lazy loading for Home, Auth, UniMart, UniTask, UniDelivery, Admin and other feature pages.
 - Task selection now atomically marks the chosen applicant as selected and all other pending applicants as rejected; repeated order-status saves are idempotent.
 - Notifications are emitted by trusted Firestore event triggers for order, task, delivery, review, report and role-request events; client-created notifications are denied.
 - Admin account deletion uses a callable Admin SDK function that deletes the Firebase Auth account, profile, owned image objects and direct private records, deactivates seller products, and anonymizes or cancels related marketplace records.
+- Admin product deletion uses a callable Admin SDK function that removes the Firestore product record and its owned Storage image.
 
 ## Trusted backend work still required
 
 1. **Checkout and stock follow-up:** The callable `createCheckout` function now re-reads product prices, checks stock and decrements inventory transactionally. Before enabling it in production, backfill a verified `stockQty` for every existing product; old products without stock intentionally fail checkout until a seller/admin enters the real count. Run callable-function integration tests against the Functions + Firestore emulators and verify the configured Functions region matches the Firestore database region.
 2. **Notifications follow-up:** Core event triggers are now in place and direct client creation is blocked. Add emulator integration tests for trigger retries and each event type, then monitor event delivery and dead-letter failures.
 3. **Account deletion follow-up:** The Admin SDK callable now deletes the Firebase Authentication account, profile, owned image objects and private records. It anonymizes order/task records and cancels active delivery/task records. Add callable integration tests covering partial failures and retry behavior before production.
-4. **Storage upload authorization and cleanup:** Product-image uploads are restricted to each account's own UID folder and 3 MB image files, but Storage Rules do not currently confirm the seller role. The app's Firestore rules prevent unapproved users from publishing product documents, but a user could still upload orphan files into their own product folder. A trusted upload endpoint or custom Auth claims are needed for strict role-aware Storage writes and rate limits. Add a trusted function for deleting sellers' product images when an admin removes a product or report. The unused report-evidence Storage path is closed; current report UI stores compressed evidence in Firestore.
+4. **Storage follow-up:** Product image uploads now require an active approved seller and are limited to the seller's own UID folder and 3 MB image files. Admin product/report deletion removes the corresponding image through a trusted callable. The unused report-evidence Storage path remains closed; current report UI stores compressed evidence in Firestore.
 5. **Delivery pricing:** If fees should depend on route distance, calculate the route and price on a trusted backend. Current published prices remain fixed by parcel size (small/medium/large).
 
 ## Data migration and compatibility
