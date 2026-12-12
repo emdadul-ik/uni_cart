@@ -695,11 +695,31 @@ export const deleteUserAccount = onCall(
       actorId: "deleted"
     }));
 
-    const writer = db.bulkWriter();
-    for (const write of writes.values()) writer.update(write.ref, write.patch);
-    for (const ref of deletes.values()) writer.delete(ref);
-    await writer.delete(db.collection("carts").doc(targetUid));
-    await writer.close();
+    // Use bounded write batches instead of BulkWriter/recursiveDelete. This
+    // keeps account cleanup deterministic in the Firestore emulator and lets
+    // retries resume safely after the profile has been suspended.
+    let batch = db.batch();
+    let pendingWrites = 0;
+    const flushBatch = async () => {
+      if (pendingWrites === 0) return;
+      await batch.commit();
+      batch = db.batch();
+      pendingWrites = 0;
+    };
+    const addWrite = async (operation: (current: FirebaseFirestore.WriteBatch) => void) => {
+      operation(batch);
+      pendingWrites++;
+      if (pendingWrites >= 450) await flushBatch();
+    };
+
+    for (const write of writes.values()) {
+      await addWrite((current) => current.update(write.ref, write.patch));
+    }
+    for (const ref of deletes.values()) {
+      await addWrite((current) => current.delete(ref));
+    }
+    await addWrite((current) => current.delete(db.collection("carts").doc(targetUid)));
+    await flushBatch();
 
     try {
       await getAuth().deleteUser(targetUid);
@@ -708,9 +728,9 @@ export const deleteUserAccount = onCall(
       if (code !== "auth/user-not-found") throw error;
     }
 
-    if (targetSnapshot.exists) {
-      await db.recursiveDelete(targetRef);
-    }
+    // The user's known related records were cleaned up above. Remove the
+    // remaining profile document directly; avoid recursive collection scans.
+    if (targetSnapshot.exists) await targetRef.delete();
 
     return {
       deleted: true,
