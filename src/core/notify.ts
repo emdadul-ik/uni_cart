@@ -20,6 +20,7 @@ export const notify = (
 
 export async function addRole(role: string) {
   if (!S.user) throw new Error("authentication_required");
+  if (!S.user.emailVerified) throw new Error("email_verification_required");
   const allowed = ["seller", "task_provider", "delivery_partner", "service_provider"];
   if (!allowed.includes(role)) throw new Error("invalid_role_request");
   if (S.profile?.roles.includes(role)) return "already-approved";
