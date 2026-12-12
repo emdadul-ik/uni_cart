@@ -115,6 +115,7 @@ test("trusted checkout validates price and stock, is atomic/idempotent, and emit
 
   const productId = unique("rice");
   const unavailableProductId = unique("out_of_stock");
+  const unverifiedProductId = unique("stock_not_migrated");
   await db.collection("products").doc(productId).set({
     name: "Rice",
     price: 100,
@@ -139,6 +140,20 @@ test("trusted checkout validates price and stock, is atomic/idempotent, and emit
     sellerName: sellerUid,
     stockQty: 0,
     available: false,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  // Legacy listings without a seller-confirmed stock quantity must not be sold.
+  await db.collection("products").doc(unverifiedProductId).set({
+    name: "Legacy item",
+    price: 75,
+    category: "Groceries",
+    condition: "new",
+    description: "Legacy stock migration fixture",
+    imageURL: "",
+    sellerId: sellerUid,
+    sellerName: sellerUid,
+    available: true,
     createdAt: FieldValue.serverTimestamp()
   });
 
@@ -185,6 +200,14 @@ test("trusted checkout validates price and stock, is atomic/idempotent, and emit
   };
   assertCallableError(await callFunction("createCheckout", buyerToken, insufficient), "RESOURCE_EXHAUSTED");
   assert.equal((await db.collection("products").doc(productId).get()).get("stockQty"), 3);
+
+  const legacyStock = {
+    ...payload,
+    checkoutId: unique("checkout"),
+    items: [{ productId: unverifiedProductId, qty: 1, expectedPrice: 75 }]
+  };
+  assertCallableError(await callFunction("createCheckout", buyerToken, legacyStock), "FAILED_PRECONDITION");
+  assert.equal((await db.collection("products").doc(unverifiedProductId).get()).get("stockQty"), undefined);
 
   const atomicFailure = {
     ...payload,
