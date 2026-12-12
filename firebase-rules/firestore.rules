@@ -88,7 +88,11 @@ service cloud.firestore {
         && safeImage(data.imageURL)
         && data.sellerId is string
         && data.sellerName is string
+        && data.stockQty is int
+        && data.stockQty >= 0
+        && data.stockQty <= 100000
         && data.available is bool
+        && data.available == (data.stockQty > 0)
         && data.createdAt is timestamp;
     }
 
@@ -572,7 +576,7 @@ service cloud.firestore {
           && request.resource.data.sellerId == resource.data.sellerId
           && request.resource.data.sellerName == resource.data.sellerName
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'price', 'category', 'condition', 'description', 'imageURL', 'available', 'updatedAt'])
+            .hasOnly(['name', 'price', 'category', 'condition', 'description', 'imageURL', 'stockQty', 'available', 'updatedAt'])
           && validProduct(request.resource.data));
 
       allow delete: if isAdmin()
@@ -583,8 +587,14 @@ service cloud.firestore {
       allow read, write: if active() && request.auth.uid == uid;
     }
 
+    match /checkoutRequests/{checkoutId} {
+      // Idempotency records are private server-owned state.
+      allow read, write: if false;
+    }
+
     match /orders/{orderId} {
-      allow create: if safeDocId(orderId) && validOrderCreate();
+      // Orders must be created by the trusted createCheckout Cloud Function only.
+      allow create: if false;
 
       allow read: if signed()
         && (resource.data.customerId == request.auth.uid
