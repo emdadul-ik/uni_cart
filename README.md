@@ -14,8 +14,8 @@ Without a Maps key, delivery booking still works with typed locations; without a
 
 ## Firebase setup
 1. Authentication > Sign-in method: turn on **Email/Password** and **Google**.
-2. Firestore Database: create it, then paste `firebase-rules/firestore.rules` in the **Rules** tab and click **Publish**.
-3. Storage: create the Firebase Storage bucket, copy its exact bucket name into `VITE_FB_STORAGE_BUCKET`, and publish `firebase-rules/storage.rules` in Storage > Rules.
+2. Firestore Database: create it. Run the emulator security tests first; do not publish the new production Rules directly from the Console before the release checklist is complete.
+3. Storage: create the Firebase Storage bucket and copy its exact bucket name into `VITE_FB_STORAGE_BUCKET`. The Storage Rules are included in the later Firebase CLI deployment.
 4. First admin: sign up, then in Firestore open `users/<your uid>` and set `roles` to `["customer","admin"]`.
 5. Install the Firebase CLI, select the intended project (`firebase use --add`), and verify the Firestore region before deploying. The Functions SDK and backend currently use `asia-south1`; update them together if your Firestore database is elsewhere.
 6. Deploy the trusted Functions, Firestore rules/indexes and Storage rules only after the project, region and App Check configuration are verified:
