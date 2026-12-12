@@ -75,7 +75,7 @@ export async function taskPage(id: string) {
   bind() {
     const upd = async (data: object): Promise<boolean> => {
       try {
-        await updateDoc(doc(db, "tasks", id), { ...data, updatedAt: serverTimestamp() });
+        await updateDoc(doc(db, "tasks", id), { ...data, updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
         return true;
       } catch {
         toast("error");
@@ -97,6 +97,7 @@ export async function taskPage(id: string) {
           providerId: application.providerId,
           providerName: application.providerName,
           status: "assigned",
+          updatedBy: S.user!.uid,
           updatedAt: serverTimestamp()
         });
         for (const applicant of apps) {
