@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reserveStock } from "../lib/inventory.js";
+import { reserveStock, restoreStock } from "../lib/inventory.js";
 
 test("reserves stock and keeps the product available when stock remains", () => {
   assert.deepEqual(reserveStock(12, 5), {
@@ -30,4 +30,20 @@ test("rejects invalid requested quantities", () => {
   for (const qty of [0, -1, 1.5, 21, Number.NaN]) {
     assert.throws(() => reserveStock(10, qty), /invalid_requested_quantity/);
   }
+});
+
+test("restores cancelled order stock and marks the product available", () => {
+  assert.deepEqual(restoreStock(4, 2), {
+    stockQty: 6,
+    available: true
+  });
+});
+
+test("rejects stock restoration beyond the configured inventory limit", () => {
+  assert.throws(() => restoreStock(100000, 1), /stock_limit_exceeded/);
+});
+
+test("rejects invalid stock restoration data", () => {
+  assert.throws(() => restoreStock(undefined, 1), /invalid_stock_quantity/);
+  assert.throws(() => restoreStock(5, 0), /invalid_return_quantity/);
 });
