@@ -45,11 +45,39 @@ This document records work that must be completed before treating UniCart as pro
 
 ## Additional hardening before launch
 
-- MFA remains a policy decision. Email verification is enforced for new privileged-role requests; assess whether to require it for all existing privileged accounts and for sensitive account operations.
+- MFA is not yet enforced in the app. Before launch, enable multi-factor authentication for administrator accounts at minimum; consider requiring it for seller and delivery-partner accounts. Complete enrollment testing before tightening access.
 - Build output is passing, but Vite still reports a large shared entry chunk (~794 KB minified, ~203 KB gzip); route pages are split, and Firebase SDK chunking remains a performance follow-up.
-- Upgrade the callable function to `enforceAppCheck: true` after configuring Firebase App Check for the web app; it is currently disabled for the development rollout.
+- App Check is wired through `VITE_RECAPTCHA_V3_SITE_KEY` and the Functions `ENFORCE_APP_CHECK` switch. Enforcement remains off by default and must only be enabled after Firebase Console registration and production hosting configuration.
 - Restrict the Google Maps API key to the production domains and only the required APIs.
 - Deploy the new Firestore rules, indexes and Storage rules only after the final emulator suite is green; then smoke-test customer, seller, task-provider, delivery-partner and admin accounts against the deployed Firebase project.
+
+## Final configuration checklist
+
+### Firebase App Check
+1. In Firebase Console, open **App Check**, select the UniCart web app, register the reCAPTCHA v3 provider, and add the production domain.
+2. Put the provider's public site key in `VITE_RECAPTCHA_V3_SITE_KEY` in your local `.env` and production hosting environment (for example, Vercel). Do not put private server credentials in any `VITE_` variable.
+3. Copy `functions/.env.example` to `functions/.env.<PROJECT_ID>` and set `ENFORCE_APP_CHECK=true` only after App Check tokens are being received by the real web app. Keep the default false for emulator/local development.
+4. Deploy the Functions update after App Check is configured, then test a real browser checkout and confirm callable requests without a valid App Check token are rejected.
+
+### Firestore and Functions region
+Confirm the actual Firestore location before deployment:
+
+```bash
+gcloud firestore databases describe --database="(default)" --project="<PROJECT_ID>" --format="value(locationId)"
+```
+
+The browser Functions SDK and backend Functions currently target `asia-south1`. The reported Firestore database location must match. If it does not, change the client Functions region and every regional Function together before deploying; do not guess the region from the hosting location.
+
+### Google Maps API key
+In Google Cloud Console → APIs & Services → Credentials, restrict `VITE_GMAPS_KEY` with HTTP referrers (production domains and localhost only for development) and API restrictions covering only the Maps APIs that UniDelivery uses. The `VITE_` key is visible in browser code; restrictions, not secrecy, protect it.
+
+### Account security and delivery fees
+- Enable and test MFA for administrator accounts before launch; decide whether seller and delivery-partner accounts must also enroll.
+- Current delivery fees are fixed by parcel size (small, medium, large). Distance-based pricing is not implemented; add it only after approving a fee formula and calculating/validating it in a trusted backend.
+- Review every existing seller, task-provider and delivery-partner role before launch. Legacy role values may predate the approval workflow and are not automatically evidence of approval.
+
+### Release gate
+Deploy Firestore rules, indexes, Storage rules and Cloud Functions only after the final emulator suite passes, Firestore region and target Firebase project are confirmed, legacy privileged roles are reviewed, App Check is configured, Maps key restrictions are applied and account MFA policy is decided. Then smoke-test customer, seller, task-provider, delivery-partner and admin accounts against the intended project.
 
 ## Deployment commands
 
