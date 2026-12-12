@@ -32,19 +32,19 @@ export async function sellerPage() {
   const s = await getDocs(query(collection(db, "products"), where("sellerId", "==", S.user!.uid)));
   const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }));
   const e = editing, opt = (v: string, l: string, cur?: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
-  const rows = list.map((p) => `<div class="card flex flex-wrap items-center gap-3 !p-3">${img(p, "h-16 w-16 rounded-lg object-cover")}<div class="min-w-0 flex-1"><div class="font-semibold">${esc(p.name)}</div><div class="text-sm text-slate-500">${money(p.price)} · ${catLabel(p.category)} · ${t(p.available ? "in_stock" : "out_stock")}</div></div>
-    <div class="flex gap-2 text-sm"><button class="btn btn-ghost !px-3 !py-1.5" data-tg="${esc(p.id)}">${t("toggle_av")}</button><button class="btn btn-ghost !px-3 !py-1.5" data-ed="${esc(p.id)}">${t("edit")}</button><button class="btn btn-ghost !px-3 !py-1.5 text-red-600" data-dl="${esc(p.id)}">${t("delete")}</button></div></div>`).join("");
+  const rows = list.map((p) => `<div class="card flex flex-wrap items-center gap-3 !p-3">${img(p, "h-16 w-16 rounded-lg object-cover")}<div class="min-w-0 flex-1"><div class="font-semibold">${esc(p.name)}</div><div class="text-sm text-slate-500">${money(p.price)} · ${catLabel(p.category)} · ${Number.isInteger(p.stockQty) ? `Stock: ${p.stockQty}` : "Stock not configured"} · ${t(p.available ? "in_stock" : "out_stock")}</div></div>
+    <div class="flex gap-2 text-sm"><button class="btn btn-ghost !px-3 !py-1.5" data-ed="${esc(p.id)}">${t("edit")}</button><button class="btn btn-ghost !px-3 !py-1.5 text-red-600" data-dl="${esc(p.id)}">${t("delete")}</button></div></div>`).join("");
   return { html: `<section class="mx-auto grid max-w-6xl gap-8 px-4 py-10 lg:grid-cols-[1fr_380px]"><div><h1 class="text-2xl font-bold">${t("my_products")}</h1><div class="mt-4 grid gap-3">${rows || `<p class="text-slate-500">${t("no_my_products")}</p>`}</div></div>
     <form id="pf" class="card grid h-fit gap-3"><h2 class="text-lg font-bold">${t(e ? "edit_product" : "add_product")}</h2>
     <label class="grid gap-1 text-sm font-medium">${t("p_name")}<input id="pn" class="input" required maxlength="80" value="${esc(e?.name || "")}"></label>
-    <label class="grid gap-1 text-sm font-medium">${t("p_price")}<input id="pp" type="number" min="1" class="input" required value="${e?.price ?? ""}"></label>
+    <label class="grid gap-1 text-sm font-medium">${t("p_price")}<input id="pp" type="number" min="1" max="1000000000" step="0.01" class="input" required value="${e?.price ?? ""}"></label>
+    <label class="grid gap-1 text-sm font-medium">Stock quantity (enter the actual available quantity)<input id="ps" type="number" min="0" max="100000" step="1" class="input" required value="${Number.isInteger(e?.stockQty) ? e!.stockQty : ""}"></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_cat")}<select id="pc" class="input">${CATS.map((c, i) => opt(c, t("c" + i), e?.category)).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${t("cond")}<select id="pd" class="input">${COND.map((c) => opt(c, t("cn_" + c), e?.condition || "new")).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<textarea id="px" class="input" rows="3" maxlength="500">${esc(e?.description || "")}</textarea></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_photo")}<input id="pi" type="file" accept="image/jpeg,image/png,image/webp" class="input" ${e ? "" : "required"}></label>
     <p id="msg" role="alert" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
   bind() {
-    document.querySelectorAll<HTMLElement>("[data-tg]").forEach((b) => b.addEventListener("click", async () => { const p = list.find((x) => x.id === b.dataset.tg)!; await updateDoc(doc(db, "products", p.id), { available: !p.available }); reload(); }));
     document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
     document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { const product = list.find((x) => x.id === b.dataset.dl); await deleteDoc(doc(db, "products", b.dataset.dl!)); await removePublicImage(product?.imageURL); reload(); } }));
     $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
@@ -56,7 +56,11 @@ export async function sellerPage() {
         const oldImageURL = editing?.imageURL;
         const imageURL = file ? await upload(file) : editing!.imageURL;
         if (file) pendingImageURL = imageURL;
-        const data = { name: $<HTMLInputElement>("#pn").value.trim(), price: +$<HTMLInputElement>("#pp").value, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
+        const stockQty = Number($<HTMLInputElement>("#ps").value);
+        const price = Number($<HTMLInputElement>("#pp").value);
+        if (!Number.isInteger(stockQty) || stockQty < 0 || stockQty > 100000) throw new Error("Enter a whole stock quantity between 0 and 100,000.");
+        if (!Number.isFinite(price) || price <= 0 || price > 1000000000) throw new Error("Enter a valid product price.");
+        const data = { name: $<HTMLInputElement>("#pn").value.trim(), price, stockQty, available: stockQty > 0, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
           description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
         else await addDoc(collection(db, "products"), { ...data, available: true, createdAt: serverTimestamp() });
