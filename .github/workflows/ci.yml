@@ -71,6 +71,11 @@ jobs:
         working-directory: functions
         run: npm test
 
+      - name: Install Firebase CLI for emulator integration tests
+        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools
+      - name: Run callable, notification and account-cleanup integration tests
+        run: npx firebase emulators:exec --only auth,firestore,storage,functions --project demo-unicart "node --test functions/test/integration.test.mjs"
+
   firestore-rules:
     name: Firestore and Storage Rules emulator tests
     runs-on: ubuntu-latest
