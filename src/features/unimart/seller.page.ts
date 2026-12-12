@@ -63,7 +63,7 @@ export async function sellerPage() {
         const data = { name: $<HTMLInputElement>("#pn").value.trim(), price, stockQty, available: stockQty > 0, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
           description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
-        else await addDoc(collection(db, "products"), { ...data, available: true, createdAt: serverTimestamp() });
+        else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
         if (file && oldImageURL) await removePublicImage(oldImageURL);
         pendingImageURL = undefined;
         editing = null; toast(t("save")); reload();
