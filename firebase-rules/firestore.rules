@@ -204,8 +204,9 @@ service cloud.firestore {
         && get(appPath).data.providerId == providerId
         && get(appPath).data.status == 'pending'
         && getAfter(appPath).data.status == 'selected'
+        && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['providerId', 'providerName', 'status', 'updatedAt']);
+          .hasOnly(['providerId', 'providerName', 'status', 'updatedAt', 'updatedBy']);
     }
 
     function validTaskOwnerStatusChange() {
@@ -605,7 +606,8 @@ service cloud.firestore {
         || (hasRole('seller')
           && resource.data.sellerId == request.auth.uid
           && request.resource.data.sellerId == resource.data.sellerId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.status in [
             'placed', 'confirmed', 'preparing', 'out', 'delivered', 'cancelled'
           ]
@@ -623,12 +625,14 @@ service cloud.firestore {
           && resource.data.customerId == request.auth.uid
           && (validTaskAssignment(taskId)
             || (request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['status', 'updatedAt'])
+                .hasOnly(['status', 'updatedAt', 'updatedBy'])
+              && request.resource.data.updatedBy == request.auth.uid
               && validTaskOwnerStatusChange())))
         || (hasRole('task_provider')
           && resource.data.providerId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'updatedAt'])
+            .hasOnly(['status', 'updatedAt', 'updatedBy'])
+          && request.resource.data.updatedBy == request.auth.uid
           && validTaskProviderStatusChange());
 
       allow delete: if isAdmin()
@@ -679,8 +683,9 @@ service cloud.firestore {
           && resource.data.customerId == request.auth.uid
           && resource.data.status == 'booked'
           && request.resource.data.status == 'cancelled'
+          && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'statusHistory'])
+            .hasOnly(['status', 'statusHistory', 'updatedBy'])
           && historyAppended('cancelled'))
         || (hasRole('delivery_partner')
           && resource.data.deliveryPartnerId == null
@@ -689,14 +694,16 @@ service cloud.firestore {
           && request.resource.data.deliveryPartnerId == request.auth.uid
           && request.resource.data.partnerVisible == false
           && request.resource.data.status == 'pickup_confirmed'
+          && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['deliveryPartnerId', 'partnerVisible', 'status', 'statusHistory'])
+            .hasOnly(['deliveryPartnerId', 'partnerVisible', 'status', 'statusHistory', 'updatedBy'])
           && historyAppended('pickup_confirmed'))
         || (hasRole('delivery_partner')
           && resource.data.deliveryPartnerId == request.auth.uid
           && request.resource.data.deliveryPartnerId == resource.data.deliveryPartnerId
+          && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'statusHistory'])
+            .hasOnly(['status', 'statusHistory', 'updatedBy'])
           && validDeliveryPartnerTransition()
           && historyAppended(request.resource.data.status));
 
@@ -714,7 +721,7 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-      allow create: if validNotificationCreate(notificationId);
+      allow create: if false; // Trusted Cloud Functions only.
       allow read: if signed() && resource.data.userId == request.auth.uid;
       allow update: if signed()
         && resource.data.userId == request.auth.uid
