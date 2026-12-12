@@ -5,7 +5,7 @@ import { getStorage } from "firebase-admin/storage";
 import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
-import { reserveStock } from "./inventory.js";
+import { reserveStock, restoreStock } from "./inventory.js";
 import { parseCheckoutPayload, type CheckoutPayload } from "./validation.js";
 
 initializeApp();
@@ -718,5 +718,77 @@ export const adminDeleteProduct = onCall(
 
     await productRef.delete();
     return { deleted: true, imageDeleted };
+  }
+);
+
+
+export const restockCancelledOrder = onDocumentUpdated(
+  { document: "orders/{orderId}", region: "asia-south1", maxInstances: 5 },
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    if (!before || !after ||
+        before.status === "cancelled" ||
+        after.status !== "cancelled" ||
+        !["placed", "confirmed", "preparing"].includes(String(before.status))) return;
+
+    const orderRef = db.collection("orders").doc(event.params.orderId);
+    await db.runTransaction(async (transaction) => {
+      const currentOrder = await transaction.get(orderRef);
+      if (!currentOrder.exists ||
+          currentOrder.get("status") !== "cancelled" ||
+          currentOrder.get("stockRestoredAt")) return;
+
+      const items = currentOrder.get("items");
+      if (!Array.isArray(items) || items.length !== 1) {
+        transaction.update(orderRef, {
+          stockRestoredAt: FieldValue.serverTimestamp(),
+          stockRestoreStatus: "manual_review"
+        });
+        return;
+      }
+
+      const item = items[0] as { productId?: unknown; qty?: unknown };
+      if (typeof item.productId !== "string" ||
+          typeof item.qty !== "number" ||
+          !Number.isInteger(item.qty)) {
+        transaction.update(orderRef, {
+          stockRestoredAt: FieldValue.serverTimestamp(),
+          stockRestoreStatus: "manual_review"
+        });
+        return;
+      }
+
+      const productRef = db.collection("products").doc(item.productId);
+      const productSnapshot = await transaction.get(productRef);
+      if (!productSnapshot.exists) {
+        transaction.update(orderRef, {
+          stockRestoredAt: FieldValue.serverTimestamp(),
+          stockRestoreStatus: "product_missing"
+        });
+        return;
+      }
+
+      let restored: ReturnType<typeof restoreStock>;
+      try {
+        restored = restoreStock(productSnapshot.get("stockQty"), item.qty);
+      } catch {
+        transaction.update(orderRef, {
+          stockRestoredAt: FieldValue.serverTimestamp(),
+          stockRestoreStatus: "manual_review"
+        });
+        return;
+      }
+
+      transaction.update(productRef, {
+        stockQty: restored.stockQty,
+        available: restored.available,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+      transaction.update(orderRef, {
+        stockRestoredAt: FieldValue.serverTimestamp(),
+        stockRestoreStatus: "completed"
+      });
+    });
   }
 );
