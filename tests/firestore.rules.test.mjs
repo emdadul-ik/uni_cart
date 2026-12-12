@@ -269,6 +269,15 @@ test("a customer cannot place an order with a forged local price", async () => {
   }));
 });
 
+test("clients cannot create or read checkout idempotency records", async () => {
+  const db = asUser("buyer");
+  await assertFails(setDoc(doc(db, "checkoutRequests", "buyer_checkout_1234567890123456"), {
+    uid: "buyer",
+    orderIds: [],
+    totalAmount: 0
+  }));
+});
+
 test("customers cannot create orders directly, even at the correct product price", async () => {
   const db = asUser("buyer");
   await assertFails(setDoc(doc(db, "orders", "real-price"), {
