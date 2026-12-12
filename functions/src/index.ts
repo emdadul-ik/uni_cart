@@ -822,3 +822,36 @@ export const syncUserAccessClaims = onDocumentWritten(
     }
   }
 );
+
+
+// Self-service claim refresh: roles are copied only from the protected Firestore
+// profile. This does not accept client-supplied roles and helps existing users
+// obtain the correct Storage permissions after deployment.
+export const syncMyAccessClaims = onCall(
+  { region: "asia-south1", maxInstances: 10, enforceAppCheck: false },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
+
+    const profile = await db.collection("users").doc(uid).get();
+    if (!profile.exists) {
+      throw new HttpsError("failed-precondition", "Your user profile is not ready.");
+    }
+
+    const rawRoles = profile.get("roles");
+    const roles = Array.isArray(rawRoles)
+      ? rawRoles.filter((role: unknown): role is string => typeof role === "string")
+      : [];
+    const suspended = profile.get("suspended") === true;
+    const authUser = await getAuth().getUser(uid);
+    const existing = authUser.customClaims || {};
+
+    await getAuth().setCustomUserClaims(uid, {
+      ...existing,
+      roles,
+      suspended
+    });
+
+    return { roles, suspended };
+  }
+);
