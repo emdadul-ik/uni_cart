@@ -5,16 +5,11 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function activeUser() {
-      return signedIn()
-        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
-        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('suspended', false) == false;
-    }
-
     function approvedSeller() {
-      return activeUser()
-        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.roles is list
-        && 'seller' in firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.roles;
+      return signedIn()
+        && request.auth.token.get('suspended', false) == false
+        && request.auth.token.roles is list
+        && 'seller' in request.auth.token.roles;
     }
 
     function validImageUpload() {
@@ -37,7 +32,7 @@ service firebase.storage {
     match /profiles/{uid}/{fileName} {
       allow read: if signedIn() && request.auth.uid == uid;
       // Keep one fixed object per profile to prevent unlimited user-owned image uploads.
-      allow create, update: if activeUser()
+      allow create, update: if signedIn()
         && request.auth.uid == uid
         && fileName == 'profile.jpg'
         && validImageUpload();
