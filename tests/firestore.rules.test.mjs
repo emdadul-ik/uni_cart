@@ -49,6 +49,7 @@ const product = (sellerId, name = "Rice", price = 100) => ({
   sellerId,
   sellerName: "Seller",
   available: true,
+  stockQty: 20,
   createdAt: now
 });
 
@@ -268,25 +269,43 @@ test("a customer cannot place an order with a forged local price", async () => {
   }));
 });
 
-test("a customer can place an order only at the current product price", async () => {
+test("customers cannot create orders directly, even at the correct product price", async () => {
   const db = asUser("buyer");
-  await assertSucceeds(setDoc(doc(db, "orders", "real-price"), {
+  await assertFails(setDoc(doc(db, "orders", "real-price"), {
     ...order("placed", "p1", 100),
     createdAt: serverTimestamp()
   }));
 });
 
-test("checkout can create one order per product in a single atomic batch", async () => {
+test("clients cannot bypass the trusted checkout function with a multi-order batch", async () => {
   const db = asUser("buyer");
   const batch = writeBatch(db);
   batch.set(doc(db, "orders", "cart-order-rice"), order("placed", "p1", 100));
   batch.set(doc(db, "orders", "cart-order-oil"), order("placed", "p2", 200));
-  await assertSucceeds(batch.commit());
+  await assertFails(batch.commit());
 
   const created = await getDocs(query(collection(db, "orders"), where("customerId", "==", "buyer")));
-  assert.equal(created.docs.length, 4);
-  assert.ok(created.docs.some((entry) => entry.id === "cart-order-rice"));
-  assert.ok(created.docs.some((entry) => entry.id === "cart-order-oil"));
+  assert.equal(created.docs.length, 2);
+  assert.ok(!created.docs.some((entry) => entry.id === "cart-order-rice"));
+  assert.ok(!created.docs.some((entry) => entry.id === "cart-order-oil"));
+});
+
+test("product availability must match the inventory quantity", async () => {
+  const db = asUser("seller");
+  await assertSucceeds(setDoc(doc(db, "products", "out-of-stock"), {
+    ...product("seller"),
+    available: false,
+    stockQty: 0
+  }));
+  await assertFails(setDoc(doc(db, "products", "invalid-stock-state"), {
+    ...product("seller"),
+    available: true,
+    stockQty: 0
+  }));
+  await assertFails(setDoc(doc(db, "products", "negative-stock"), {
+    ...product("seller"),
+    stockQty: -1
+  }));
 });
 
 test("a rejected checkout batch does not create any partial order", async () => {
