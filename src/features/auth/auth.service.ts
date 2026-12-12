@@ -29,7 +29,12 @@ export async function resendVerificationEmail() {
   const user = auth.currentUser;
   if (!user) throw new Error("authentication_required");
   await reload(user);
-  if (user.emailVerified) return true;
+  if (user.emailVerified) {
+    await user.getIdToken(true);
+    S.user = user;
+    refresh();
+    return true;
+  }
   await sendEmailVerification(user);
   return false;
 }
