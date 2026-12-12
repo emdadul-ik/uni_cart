@@ -573,9 +573,11 @@ export const deleteUserAccount = onCall(
     const productCount = await collectMatchingDocuments(
       "products", "sellerId", targetUid, writes,
       () => ({
+        sellerId: deletedReference,
+        sellerName: "Former seller",
+        imageURL: "",
         available: false,
         stockQty: 0,
-        sellerName: "Former seller",
         updatedAt: FieldValue.serverTimestamp()
       })
     );
