@@ -4,6 +4,7 @@ import { getLang, setLang, t } from "../../core/i18n";
 import { S, hasRole, refresh } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
 import { uploadPublicImage } from "../../core/storage";
+import { checkEmailVerified, resendVerificationEmail } from "../auth/auth.service";
 
 const shrink = (f: File) => new Promise<Blob>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
@@ -24,10 +25,30 @@ export async function dashboardPage() {
   if (hasRole("seller")) links.push(["seller", "my_products"]);
   if (hasRole("admin")) links.push(["admin", "admin"]);
   const stat = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
-  return { html: `${banner(`${t("hello")}, ${esc(name)}`, t("recent"), "bg-navy")}<section class="mx-auto max-w-5xl px-4 py-8">${S.profile?.photoURL ? `<img src="${esc(S.profile.photoURL)}" alt="" class="mb-4 h-20 w-20 rounded-full object-cover">` : ""}
+  const verificationNotice = S.user?.emailVerified ? "" : '<div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"><b>' + t("verify_email_title") + '</b><p class="mt-1 text-sm">' + t("verify_email_description") + '</p><div class="mt-3 flex flex-wrap gap-2"><button id="verify-resend" class="btn btn-primary">' + t("verify_email_resend") + '</button><button id="verify-check" class="btn btn-ghost">' + t("verify_email_check") + '</button></div></div>';
+  return { html: `${banner(`${t("hello")}, ${esc(name)}`, t("recent"), "bg-navy")}<section class="mx-auto max-w-5xl px-4 py-8">${verificationNotice}${S.profile?.photoURL ? `<img src="${esc(S.profile.photoURL)}" alt="" class="mb-4 h-20 w-20 rounded-full object-cover">` : ""}
     <div class="grid gap-4 sm:grid-cols-3">${stat(o, "n_orders")}${stat(k, "n_tasks")}${stat(d, "n_deliv")}</div>
     <h2 class="mt-8 text-xl font-bold">${t("roles_l")}</h2><div class="mt-3 flex flex-wrap gap-2">${(S.profile?.roles || []).map((r) => `<span class="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold">${esc(r)}</span>`).join("")}</div>
-    <h2 class="mt-8 text-xl font-bold">${t("quick")}</h2><div class="mt-3 grid gap-3 sm:grid-cols-3">${links.map(([r, k2]) => `<a class="card font-semibold hover:shadow-md" href="#/${r}">${t(k2)} →</a>`).join("")}</div></section>` };
+    <h2 class="mt-8 text-xl font-bold">${t("quick")}</h2><div class="mt-3 grid gap-3 sm:grid-cols-3">${links.map(([r, k2]) => `<a class="card font-semibold hover:shadow-md" href="#/${r}">${t(k2)} →</a>`).join("")}</div></section>`,
+  bind() {
+    $("#verify-resend")?.addEventListener("click", async () => {
+      try {
+        const verified = await resendVerificationEmail();
+        toast(verified ? t("verify_email_verified") : t("verify_email_sent"));
+      } catch {
+        toast("error");
+      }
+    });
+    $("#verify-check")?.addEventListener("click", async () => {
+      try {
+        const verified = await checkEmailVerified();
+        toast(verified ? t("verify_email_verified") : t("verify_email_required"));
+        if (verified) refresh();
+      } catch {
+        toast("error");
+      }
+    });
+  } };
 }
 
 export function profilePage() {
