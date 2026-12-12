@@ -111,14 +111,14 @@ export function cartPage() {
     phone: string;
   }, { orderIds: string[]; totalAmount: number; replayed: boolean }>(functions, "createCheckout");
   const rows = c.map((i) => `<div class="card flex items-center gap-3 !p-3">${img(i, "h-16 w-16 rounded-lg object-cover")}<div class="flex-1"><div class="font-semibold">${esc(i.name)}</div><div class="text-sm text-slate-500">${money(i.price)}</div></div>
-    <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:1" aria-label="+">+</button></div>
-    <button class="text-sm text-red-600" data-q="${i.id}:${-i.qty}">${t("remove")}</button></div>`).join("");
+    <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${encodeURIComponent(i.id)}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${encodeURIComponent(i.id)}:1" aria-label="+">+</button></div>
+    <button class="text-sm text-red-600" data-q="${encodeURIComponent(i.id)}:${-i.qty}">${t("remove")}</button></div>`).join("");
   const form = S.user ? `<form id="co" class="card grid gap-3"><label class="grid gap-1 text-sm font-medium">${t("addr")}<input id="ad" class="input" required maxlength="120"></label>
     <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" required value="${esc(S.profile?.phone || "")}"></label><p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary">${t("checkout")}</button></form>`
     : `<div class="card"><p>${t("login_to_order")}</p><a href="#/login" class="btn btn-primary mt-3">${t("login")}</a></div>`;
   return { html: `${banner(t("cart"))}<section class="mx-auto max-w-3xl px-4 py-8">${c.length ? `<div class="grid gap-3">${rows}</div><div class="my-5 flex justify-between text-xl font-extrabold"><span>${t("total")}</span><span>${money(total)}</span></div>${form}` : `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><p class="text-slate-500">${t("cart_empty")}</p><a href="#/unimart" class="btn btn-primary mt-4">${t("continue_shop")}</a></div>`}</section>`,
   bind() {
-    document.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => b.addEventListener("click", () => { const [id, d] = b.dataset.q!.split(":"); changeQty(id, +d); }));
+    document.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => b.addEventListener("click", () => { const [encodedId, d] = b.dataset.q!.split(":"); try { changeQty(decodeURIComponent(encodedId), +d); } catch { return; } }));
     $<HTMLFormElement>("#co")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
