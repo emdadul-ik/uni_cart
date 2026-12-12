@@ -1,6 +1,7 @@
 import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db } from "./firebase";
+import { auth, db, functions } from "./firebase";
+import { httpsCallable } from "firebase/functions";
 export type Profile = { suspended?: boolean; uid: string; fullName: string; email: string; phone: string; photoURL: string; roles: string[]; preferredLanguage: string };
 
 export const S: { user: User | null; profile: Profile | null; ready: boolean } = { user: null, profile: null, ready: false };
@@ -17,7 +18,11 @@ export function initAuth(cb: () => void) {
     if (u) {
       const ref = doc(db, "users", u.uid), s = await getDoc(ref).catch(() => null);
       if (s?.exists()) S.profile = s.data() as Profile;
-      // Fetch the latest role/suspension custom claims before entering protected features.
+      // Sync custom claims from the protected profile, then refresh the ID token.
+      // A function may not be deployed yet in local development, so Firestore
+      // features remain available if this optional Storage-role sync fails.
+      const syncClaims = httpsCallable(functions, "syncMyAccessClaims");
+      await syncClaims().catch(() => undefined);
       await u.getIdToken(true).catch(() => undefined);
       else if (s && !flags.creating) {
 
