@@ -1,5 +1,6 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../../core/firebase";
 import { getLang } from "../../core/i18n";
 import { S } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
@@ -83,9 +84,11 @@ export async function adminReportAction(act: string, id: string, reports: Report
   const r = reports.find((x) => x.id === id); if (!r) return;
   const status = act === "rp-dismiss" ? "dismissed" : act === "rp-warn" ? "warned" : "removed";
   if (act === "rp-remove") {
-    // Admins may delete the Firestore product record. Seller-owned Storage
-    // objects require a trusted Admin SDK cleanup function, not a browser write.
-    await deleteDoc(doc(db, "products", r.productId));
+    const removeProduct = httpsCallable<
+      { productId: string },
+      { deleted: boolean; imageDeleted: boolean }
+    >(functions, "adminDeleteProduct");
+    await removeProduct({ productId: r.productId });
   }
   await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
   const outcome = { dismissed: "no action was needed", warned: "the seller was warned", removed: "the product was removed" }[status];
