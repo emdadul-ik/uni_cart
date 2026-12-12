@@ -706,19 +706,18 @@ export const deleteUserAccount = onCall(
       batch = db.batch();
       pendingWrites = 0;
     };
-    const addWrite = async (operation: (current: FirebaseFirestore.WriteBatch) => void) => {
-      operation(batch);
+    for (const write of writes.values()) {
+      batch.update(write.ref, write.patch);
       pendingWrites++;
       if (pendingWrites >= 450) await flushBatch();
-    };
-
-    for (const write of writes.values()) {
-      await addWrite((current) => current.update(write.ref, write.patch));
     }
     for (const ref of deletes.values()) {
-      await addWrite((current) => current.delete(ref));
+      batch.delete(ref);
+      pendingWrites++;
+      if (pendingWrites >= 450) await flushBatch();
     }
-    await addWrite((current) => current.delete(db.collection("carts").doc(targetUid)));
+    batch.delete(db.collection("carts").doc(targetUid));
+    pendingWrites++;
     await flushBatch();
 
     try {
