@@ -503,7 +503,7 @@ async function collectMatchingDocuments(
   field: string,
   uid: string,
   writes: Map<string, PendingWrite>,
-  patchFor: (data: FirebaseFirestore.DocumentData) => Record<string, unknown>
+  patchFor: (data: Record<string, unknown>) => Record<string, unknown>
 ) {
   const snapshot = await db.collection(collectionName).where(field, "==", uid).get();
   for (const document of snapshot.docs) {
