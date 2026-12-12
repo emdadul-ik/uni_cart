@@ -18,6 +18,8 @@ This document records work that must be completed before treating UniCart as pro
 - Notifications are emitted by trusted Firestore event triggers for order, task, delivery, review, report and role-request events; client-created notifications are denied.
 - Admin account deletion uses a callable Admin SDK function that deletes the Firebase Auth account, profile, owned image objects and direct private records, deactivates seller products, and anonymizes or cancels related marketplace records.
 - Admin product deletion uses a callable Admin SDK function that removes the Firestore product record and its owned Storage image.
+- Email verification is sent during password signup, shown on the dashboard with resend/check controls, and required by Firestore Rules before a user can request a privileged role.
+- Unknown review/report status labels are HTML-escaped; product/report navigation IDs are URL-encoded. Translation fallback strings are escaped before HTML rendering.
 
 ## Trusted backend work still required
 
@@ -43,7 +45,7 @@ This document records work that must be completed before treating UniCart as pro
 
 ## Additional hardening before launch
 
-- Decide whether email verification and MFA should be mandatory for privileged roles.
+- MFA remains a policy decision. Email verification is enforced for new privileged-role requests; assess whether to require it for all existing privileged accounts and for sensitive account operations.
 - Build output is passing, but Vite still reports a large shared entry chunk (~794 KB minified, ~203 KB gzip); route pages are split, and Firebase SDK chunking remains a performance follow-up.
 - Upgrade the callable function to `enforceAppCheck: true` after configuring Firebase App Check for the web app; it is currently disabled for the development rollout.
 - Restrict the Google Maps API key to the production domains and only the required APIs.
