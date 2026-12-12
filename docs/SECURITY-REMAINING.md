@@ -12,7 +12,7 @@ This document records work that must be completed before treating UniCart as pro
 - Private delivery contact and exact address details stored separately from partner-visible request summaries.
 - Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Product image uploads additionally require an active, admin-approved seller via Firebase Auth custom claims synced from the protected profile; profile images use one fixed object name per user.
 - Firestore composite indexes for delivery and task-application queries.
-- Firestore and Storage emulator regression tests, plus TypeScript/build checks in GitHub Actions.
+- Firestore and Storage Rules emulator regression tests, Cloud Functions unit and emulator integration tests, plus TypeScript/build checks in GitHub Actions.
 - Route-level lazy loading for Home, Auth, UniMart, UniTask, UniDelivery, Admin and other feature pages.
 - Task selection now atomically marks the chosen applicant as selected and all other pending applicants as rejected; repeated order-status saves are idempotent.
 - Notifications are emitted by trusted Firestore event triggers for order, task, delivery, review, report and role-request events; client-created notifications are denied.
@@ -20,12 +20,13 @@ This document records work that must be completed before treating UniCart as pro
 - Admin product deletion uses a callable Admin SDK function that removes the Firestore product record and its owned Storage image.
 - Email verification is sent during password signup, shown on the dashboard with resend/check controls, and required by Firestore Rules before a user can request a privileged role.
 - Unknown review/report status labels are HTML-escaped; product/report navigation IDs are URL-encoded. Translation fallback strings are escaped before HTML rendering.
+- Admin → Legacy role audit can record one-time Retain/Revoke decisions for older seller, task-provider, delivery-partner and service-provider roles that predate role requests.
 
 ## Trusted backend work still required
 
-1. **Checkout and stock follow-up:** The callable `createCheckout` function now re-reads product prices, checks stock and decrements inventory transactionally. Eligible order cancellation events restore the stock once, using an idempotent Firestore transaction. Before enabling it in production, backfill a verified `stockQty` for every existing product; old products without stock intentionally fail checkout until a seller/admin enters the real count. Run callable-function integration tests against the Functions + Firestore emulators and verify the configured Functions region matches the Firestore database region.
-2. **Notifications follow-up:** Core event triggers are now in place and direct client creation is blocked. Add emulator integration tests for trigger retries and each event type, then monitor event delivery and dead-letter failures.
-3. **Account deletion follow-up:** The Admin SDK callable now deletes the Firebase Authentication account, profile, owned image objects and private records. It anonymizes order/task records and cancels active delivery/task records. Add callable integration tests covering partial failures and retry behavior before production.
+1. **Checkout and stock follow-up:** The callable `createCheckout` function now re-reads product prices, checks stock and decrements inventory transactionally. Eligible order cancellation events restore the stock once, using an idempotent Firestore transaction. Before enabling it in production, backfill a verified `stockQty` for every existing product; old products without stock intentionally fail checkout until a seller/admin enters the real count. Callable-function emulator integration tests now cover price tampering, insufficient/legacy stock, idempotency, multi-item atomic failure and cancellation restock. Verify the configured Functions region matches the Firestore database region before deployment.
+2. **Notifications follow-up:** Core event triggers are now in place and direct client creation is blocked. Emulator integration tests now cover task, application, delivery, review, report, role-request and order notifications. Production monitoring of trigger retries and dead-letter failures remains a launch follow-up.
+3. **Account deletion follow-up:** The Admin SDK callable now deletes the Firebase Authentication account, profile, owned image objects and private records. It anonymizes order/task records and cancels active delivery/task records. Emulator tests now cover Auth deletion, Storage cleanup, record anonymization and repeated-delete retries. Add production monitoring/alerting for failed cleanup attempts before launch.
 4. **Storage follow-up:** Product image uploads now require an active approved seller and are limited to the seller's own UID folder and 3 MB image files. Admin product/report deletion removes the corresponding image through a trusted callable. The unused report-evidence Storage path remains closed; current report UI stores compressed evidence in Firestore.
 5. **Delivery pricing:** If fees should depend on route distance, calculate the route and price on a trusted backend. Current published prices remain fixed by parcel size (small/medium/large).
 
@@ -34,12 +35,12 @@ This document records work that must be completed before treating UniCart as pro
 - Existing delivery records are supported by a read-only legacy fallback for the owner and already-assigned partner. New bookings use the separate `deliveryPrivate/{deliveryId}` document.
 - Existing multi-item orders may not satisfy the new one-product-per-order review/report rule. Plan a trusted migration or a compatibility rule before relying on reviews/reports for historical orders.
 - Existing Base64 product/profile images remain readable for compatibility. New product/profile image uploads use Firebase Storage.
-- **Existing privileged roles require a pre-deploy audit:** profiles created before the role-request system may already contain `seller`, `task_provider` or `delivery_partner`. The new rules stop future self-assignment but do not prove those legacy role values were approved. Review existing role-bearing profiles and approve/revoke each before publishing the rules.
+- **Existing privileged roles require a pre-deploy audit:** Admin → Legacy role audit lists existing seller/task-provider/delivery-partner/service-provider roles without an approved role request or previous audit decision. Retain/Revoke decisions are written by a trusted callable to the server-only `legacyRoleReviews` collection. Review all rows before deploying the new rules.
 
 ## Dependency security baseline
 
 - Updated the modular Firebase Web SDK to `firebase@13.5.0`; the resolved Firestore package is `@firebase/firestore@4.21.0` and the resolved gRPC dependency is `@grpc/grpc-js@1.14.7`.
-- The CI `npm audit` check reported **0 vulnerabilities** after the upgrade (previously 4 high-severity advisories).
+- The latest CI `npm audit` check reported **0 vulnerabilities** (0 low, 0 moderate, 0 high and 0 critical) after the dependency update. This is a point-in-time report; rerun audit before release.
 - The security regression suite uses `@firebase/rules-unit-testing@6.0.0`, which supports the Firebase 13 SDK line.
 - CI uses Node.js 22 for the current Firebase dependency tree.
 
@@ -81,10 +82,12 @@ Deploy Firestore rules, indexes, Storage rules and Cloud Functions only after th
 
 ## Deployment commands
 
-After selecting the correct Firebase project and confirming the target project, deploy with:
+After selecting the correct Firebase project, confirming its Firestore region, registering App Check, verifying production environment variables and obtaining release-owner approval, deploy the trusted backend and Firebase data controls:
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage
+firebase deploy --only functions,firestore:rules,firestore:indexes,storage
 ```
 
-Do not run the deployment command against production until the release owner approves it.
+Deploy Hosting separately only after the production environment variables (Firebase config, Maps key and App Check site key) have been set in the hosting provider.
+
+Do not run these commands against production until the release owner explicitly approves the target project and deployment.
