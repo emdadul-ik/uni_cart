@@ -10,7 +10,7 @@ This document records work that must be completed before treating UniCart as pro
 - Client order creation is blocked by Firestore Rules; only the trusted Cloud Function can create new orders.
 - Seller product forms now require an explicit stock quantity; availability is derived from stock. Cancelled new orders restore stock only once through a trusted trigger.
 - Private delivery contact and exact address details stored separately from partner-visible request summaries.
-- Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Product image uploads additionally require an active, admin-approved seller; profile images use one fixed object name per user.
+- Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Product image uploads additionally require an active, admin-approved seller via Firebase Auth custom claims synced from the protected profile; profile images use one fixed object name per user.
 - Firestore composite indexes for delivery and task-application queries.
 - Firestore and Storage emulator regression tests, plus TypeScript/build checks in GitHub Actions.
 - Route-level lazy loading for Home, Auth, UniMart, UniTask, UniDelivery, Admin and other feature pages.
