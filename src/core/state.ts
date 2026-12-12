@@ -23,12 +23,14 @@ export function initAuth(cb: () => void) {
         await setDoc(ref, { ...p, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }).then(() => { S.profile = p; }).catch(() => {});
       }
 
-      // Sync custom claims from the protected profile, then refresh the ID token.
-      // A function may not be deployed yet in local development, so Firestore
-      // features remain available if this optional Storage-role sync fails.
-      const syncClaims = httpsCallable(functions, "syncMyAccessClaims");
-      await syncClaims().catch(() => undefined);
-      await u.getIdToken(true).catch(() => undefined);
+      // Sync claims only for accounts that have (or had) privileged roles.
+      // Claims are copied from Firestore, never accepted from client input.
+      const privileged = ["seller", "task_provider", "delivery_partner", "service_provider"];
+      if (S.profile?.roles.some((role) => privileged.includes(role)) || S.profile?.suspended) {
+        const syncClaims = httpsCallable(functions, "syncMyAccessClaims");
+        await syncClaims().catch(() => undefined);
+        await u.getIdToken(true).catch(() => undefined);
+      }
     }
     S.ready = true; cb();
   });
