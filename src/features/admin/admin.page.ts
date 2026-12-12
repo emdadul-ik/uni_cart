@@ -58,7 +58,12 @@ export async function adminPage() {
 
     $("#adm").addEventListener("click", async (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]"); if (!b) return;
-      const id = b.dataset.id!, act = b.dataset.act!, val = () => document.querySelector<HTMLSelectElement>(`[data-sel="${id}"]`)!.value;
+      const id = b.dataset.id!, act = b.dataset.act!;
+      const val = () => {
+        const control = [...document.querySelectorAll<HTMLSelectElement>("[data-sel]")].find((item) => item.dataset.sel === id);
+        if (!control) throw new Error("status_control_not_found");
+        return control.value;
+      };
       try {
         if (act === "admin") await updateDoc(doc(db, "users", id), { roles: arrayUnion("admin"), updatedAt: serverTimestamp() });
         if (act === "unadmin") await updateDoc(doc(db, "users", id), { roles: arrayRemove("admin"), updatedAt: serverTimestamp() });
@@ -110,7 +115,10 @@ export async function adminPage() {
         if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
         if (act === "deltask" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "tasks", id));
         if (act === "delst") await updateDoc(doc(db, "deliveries", id), { status: val(), updatedBy: S.user!.uid, statusHistory: arrayUnion({ status: val(), at: Date.now() }) });
-        if (act.startsWith("rp-")) await adminReportAction(act, id, reports as unknown as Report[], document.querySelector<HTMLInputElement>(`[data-note="${id}"]`)?.value.trim() || "");
+        if (act.startsWith("rp-")) {
+          const noteInput = [...document.querySelectorAll<HTMLInputElement>("[data-note]")].find((item) => item.dataset.note === id);
+          await adminReportAction(act, id, reports as unknown as Report[], noteInput?.value.trim() || "");
+        }
         toast(t("saved")); reload();
       } catch { toast("error"); }
     });
