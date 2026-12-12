@@ -22,8 +22,8 @@ const row = (left: string, right: string) => `<div class="card flex flex-wrap it
 
 export async function adminPage() {
   if (!hasRole("admin")) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p>${t("not_admin")}</p></section>` };
-  const [users, products, orders, tasks, deliveries, reports, roleRequests] = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports", "roleRequests"].map(load));
-  const tabs: [string, string][] = [["over", "a_over"], ["users", "a_users"], ["products", "a_products"], ["orders", "a_orders"], ["tasks", "a_tasks"], ["deliv", "a_deliv"], ["reports", "a_reports"], ["roles", "a_roles"]];
+  const [users, products, orders, tasks, deliveries, reports, roleRequests, legacyReviews] = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports", "roleRequests", "legacyRoleReviews"].map(load));
+  const tabs: [string, string][] = [["over", "a_over"], ["users", "a_users"], ["products", "a_products"], ["orders", "a_orders"], ["tasks", "a_tasks"], ["deliv", "a_deliv"], ["reports", "a_reports"], ["roles", "a_roles"], ["legacy", "a_legacy_roles"]];
   const card = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
   let body = "";
   if (tab === "over") body = `<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">${card(users.length, "total_users")}${card(products.length, "total_products")}${card(orders.length, "total_orders")}${card(tasks.filter((k) => ["open", "assigned", "in_progress"].includes(k.status)).length, "active_tasks")}${card(deliveries.length, "total_deliv")}</div>`;
@@ -42,8 +42,17 @@ export async function adminPage() {
     return row(`<b>${esc(user?.fullName || r.uid)}</b><div class="text-sm text-slate-500">${esc(user?.email || "")} · ${esc(String(r.role || ""))}</div>`,
       btn("role-approve", r.id, L("Approve", "অনুমোদন")) + btn("role-reject", r.id, L("Reject", "প্রত্যাখ্যান")));
   }).join("") || `<p class="text-slate-500">${L("No pending role requests.", "কোনো pending role request নেই।")}</p>`}</div>`;
+  if (tab === "legacy") {
+    const privilegedRoles = ["seller", "task_provider", "delivery_partner", "service_provider"];
+    const reviewed = new Set(legacyReviews.map((r) => r.id));
+    const approvedRequests = new Set(roleRequests.filter((r) => r.status === "approved").map((r) => r.uid + "_" + r.role));
+    const candidates = users.flatMap((u) => (u.roles || [])
+      .filter((role: string) => privilegedRoles.includes(role) && !reviewed.has(u.uid + "_" + role) && !approvedRequests.has(u.uid + "_" + role))
+      .map((role: string) => ({ user: u, role })));
+    body = `${candidates.length ? `<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">${L("These roles existed before role approval. Confirm each one before launch.", "Role approval চালুর আগের privileged role-গুলো যাচাই করুন। Launch-এর আগে প্রতিটি অনুমোদন করুন বা বাতিল করুন।")}</div><div class="grid gap-3">${candidates.map(({ user, role }) => row(`<b>${esc(user.fullName || user.uid)}</b><div class="text-sm text-slate-500">${esc(user.email || "")} · ${esc(role)}</div>`, `<button class="btn btn-ghost !px-3 !py-1.5 text-sm" data-act="legacy-retain" data-id="${esc(user.uid)}" data-role="${role}">${L("Retain role", "রোল বহাল রাখুন")}</button><button class="btn btn-ghost !px-3 !py-1.5 text-sm text-red-600" data-act="legacy-revoke" data-id="${esc(user.uid)}" data-role="${role}">${L("Revoke role", "রোল বাতিল করুন")}</button>`)).join("")}</div>` : `<p class="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">${L("No legacy privileged roles need review.", "যাচাইয়ের জন্য কোনো পুরোনো privileged role বাকি নেই।")}</p>`}`;
+  }
   if (tab === "reports") body = `<div class="grid gap-3">${(reports as unknown as Report[]).sort((a, b) => Number(b.status === "open") - Number(a.status === "open")).map(reportRow).join("") || `<p class="text-slate-500">${rt("no_reports")}</p>`}</div>`;
-  return { html: `${banner(t("admin"), "", "bg-navy")}<section class="mx-auto max-w-6xl px-4 py-8"><div class="mb-6 flex flex-wrap gap-2">${tabs.map(([k, l]) => `<button class="btn ${k === tab ? "btn-primary" : "btn-ghost"} !py-1.5 text-sm" data-tab="${k}">${l === "a_reports" ? rt("tab") : l === "a_roles" ? L("Role requests", "রোল অনুরোধ") : t(l)}</button>`).join("")}</div><div id="adm">${body}</div></section>`,
+  return { html: `${banner(t("admin"), "", "bg-navy")}<section class="mx-auto max-w-6xl px-4 py-8"><div class="mb-6 flex flex-wrap gap-2">${tabs.map(([k, l]) => `<button class="btn ${k === tab ? "btn-primary" : "btn-ghost"} !py-1.5 text-sm" data-tab="${k}">${l === "a_reports" ? rt("tab") : l === "a_roles" ? L("Role requests", "রোল অনুরোধ") : l === "a_legacy_roles" ? L("Legacy role audit", "পুরোনো রোল যাচাই") : t(l)}</button>`).join("")}</div><div id="adm">${body}</div></section>`,
   bind() {
     document.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab!; reload(); }));
 
@@ -66,6 +75,12 @@ export async function adminPage() {
             deletedReports: number;
           }>(functions, "deleteUserAccount");
           await deleteAccount({ uid: id });
+        }
+        if (act === "legacy-retain" || act === "legacy-revoke") {
+          const decision = act === "legacy-retain" ? "retain" : "revoke";
+          if (decision === "revoke" && !confirm(L("Revoke this legacy role?", "এই পুরোনো রোলটি বাতিল করবেন?"))) return;
+          const reviewLegacyRole = httpsCallable<{ uid: string; role: string; decision: "retain" | "revoke" }, { reviewed: boolean; decision: string; replayed: boolean }>(functions, "reviewLegacyRole");
+          await reviewLegacyRole({ uid: id, role: b.dataset.role || "", decision });
         }
         if (act === "role-approve" || act === "role-reject") {
           const request = roleRequests.find((r) => r.id === id);

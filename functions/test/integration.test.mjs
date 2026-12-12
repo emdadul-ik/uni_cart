@@ -259,11 +259,11 @@ test("trusted event triggers notify task, delivery, review, report and role-requ
   const partnerUid = unique("event_partner");
   const adminUid = unique("event_admin");
 
-  await createUser(customerUid);
+  const customerToken = await createUser(customerUid);
   await createUser(providerUid, ["customer", "task_provider"]);
   await createUser(sellerUid, ["customer", "seller"]);
   await createUser(partnerUid, ["customer", "delivery_partner"]);
-  await createUser(adminUid, ["admin"]);
+  const adminToken = await createUser(adminUid, ["admin"]);
 
   const taskId = unique("task");
   await db.collection("tasks").doc(taskId).set({
@@ -357,6 +357,23 @@ test("trusted event triggers notify task, delivery, review, report and role-requ
     reviewedAt: FieldValue.serverTimestamp()
   });
   await expectNotification("roleRequest", roleRequestId, customerUid, "approved", adminUid);
+
+  assertCallableError(await callFunction("reviewLegacyRole", customerToken, {
+    uid: sellerUid, role: "seller", decision: "retain"
+  }), "PERMISSION_DENIED");
+  const retained = assertCallableSuccess(await callFunction("reviewLegacyRole", adminToken, {
+    uid: sellerUid, role: "seller", decision: "retain"
+  }));
+  assert.equal(retained.decision, "retain");
+  assert.ok((await db.collection("users").doc(sellerUid).get()).get("roles").includes("seller"));
+  assert.equal((await db.collection("legacyRoleReviews").doc(sellerUid + "_seller").get()).get("status"), "retained");
+
+  const revoked = assertCallableSuccess(await callFunction("reviewLegacyRole", adminToken, {
+    uid: partnerUid, role: "delivery_partner", decision: "revoke"
+  }));
+  assert.equal(revoked.decision, "revoke");
+  assert.ok(!(await db.collection("users").doc(partnerUid).get()).get("roles").includes("delivery_partner"));
+  assert.equal((await db.collection("legacyRoleReviews").doc(partnerUid + "_delivery_partner").get()).get("status"), "revoked");
 });
 
 test("admin product removal deletes the Storage image and user deletion anonymizes related records", async () => {

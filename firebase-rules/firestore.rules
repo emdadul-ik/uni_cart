@@ -559,6 +559,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /legacyRoleReviews/{reviewId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /categories/{categoryId} {
       allow read: if true;
       allow write: if isAdmin();

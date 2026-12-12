@@ -74,7 +74,7 @@ In Google Cloud Console → APIs & Services → Credentials, restrict `VITE_GMAP
 ### Account security and delivery fees
 - Enable and test MFA for administrator accounts before launch; decide whether seller and delivery-partner accounts must also enroll.
 - Current delivery fees are fixed by parcel size (small, medium, large). Distance-based pricing is not implemented; add it only after approving a fee formula and calculating/validating it in a trusted backend.
-- Review every existing seller, task-provider and delivery-partner role before launch. Legacy role values may predate the approval workflow and are not automatically evidence of approval.
+- Use Admin → Legacy role audit to review existing seller, task-provider, delivery-partner and service-provider roles that have no approved role request. Retain/revoke decisions are written to the server-only audit collection. Do not deploy until every legacy privileged role is reviewed.
 
 ### Release gate
 Deploy Firestore rules, indexes, Storage rules and Cloud Functions only after the final emulator suite passes, Firestore region and target Firebase project are confirmed, legacy privileged roles are reviewed, App Check is configured, Maps key restrictions are applied and account MFA policy is decided. Then smoke-test customer, seller, task-provider, delivery-partner and admin accounts against the intended project.

@@ -924,3 +924,73 @@ export const syncMyAccessClaims = onCall(
     return { roles, suspended };
   }
 );
+
+type LegacyPrivilegedRole = "seller" | "task_provider" | "delivery_partner" | "service_provider";
+
+export const reviewLegacyRole = onCall(
+  { region: "asia-south1", maxInstances: 3, enforceAppCheck: enforceCallableAppCheck },
+  async (request) => {
+    const adminUid = request.auth?.uid;
+    if (!adminUid) throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+
+    const uid = request.data?.uid;
+    const roleValue = request.data?.role;
+    const decisionValue = request.data?.decision;
+    const allowedRoles: LegacyPrivilegedRole[] = ["seller", "task_provider", "delivery_partner", "service_provider"];
+    if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) ||
+        !allowedRoles.includes(roleValue) ||
+        !["retain", "revoke"].includes(decisionValue)) {
+      throw new HttpsError("invalid-argument", "A valid user, privileged role and decision are required.");
+    }
+    if (uid === adminUid) {
+      throw new HttpsError("failed-precondition", "Administrators cannot review their own legacy role.");
+    }
+
+    const adminSnapshot = await db.collection("users").doc(adminUid).get();
+    const adminRoles = adminSnapshot.get("roles");
+    if (!adminSnapshot.exists || adminSnapshot.get("suspended") === true ||
+        !Array.isArray(adminRoles) || !adminRoles.includes("admin")) {
+      throw new HttpsError("permission-denied", "Administrator access is required.");
+    }
+
+    const role = roleValue as LegacyPrivilegedRole;
+    const decision = decisionValue as "retain" | "revoke";
+    const userRef = db.collection("users").doc(uid);
+    const reviewRef = db.collection("legacyRoleReviews").doc(uid + "_" + role);
+    return db.runTransaction(async (transaction) => {
+      const [userSnapshot, reviewSnapshot] = await Promise.all([
+        transaction.get(userRef),
+        transaction.get(reviewRef)
+      ]);
+
+      if (reviewSnapshot.exists) {
+        if (reviewSnapshot.get("decision") === decision) {
+          return { reviewed: true, decision, replayed: true };
+        }
+        throw new HttpsError("already-exists", "This legacy role has already been reviewed.");
+      }
+      if (!userSnapshot.exists) throw new HttpsError("not-found", "The user profile does not exist.");
+      const roles = userSnapshot.get("roles");
+      if (!Array.isArray(roles) || !roles.includes(role)) {
+        throw new HttpsError("failed-precondition", "The user no longer has this legacy role.");
+      }
+
+      if (decision === "revoke") {
+        transaction.update(userRef, {
+          roles: roles.filter((existingRole: unknown) => existingRole !== role),
+          updatedAt: FieldValue.serverTimestamp(),
+          updatedBy: adminUid
+        });
+      }
+      transaction.create(reviewRef, {
+        uid,
+        role,
+        decision,
+        status: decision === "retain" ? "retained" : "revoked",
+        reviewedBy: adminUid,
+        reviewedAt: FieldValue.serverTimestamp()
+      });
+      return { reviewed: true, decision, replayed: false };
+    });
+  }
+);
