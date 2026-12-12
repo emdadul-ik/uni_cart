@@ -74,9 +74,32 @@ export async function productPage(id: string) {
     <button id="ad" class="btn btn-primary mt-6" ${pr.available ? "" : "disabled"}>${t("add_cart")}</button>${S.user && S.user.uid !== pr.sellerId ? `<a href="#/report?id=${encodeURIComponent(pr.id)}" class="mt-4 block text-sm text-red-600 underline">${rt("report_btn")}</a>` : ""}</div></section><section class="mx-auto max-w-5xl px-4 pb-10">${rv.html}</section>`,
   bind() { $("#ad").addEventListener("click", () => { toast(addToCart(pr) ? t("added") : "Cart limit reached: 15 different products."); }); rv.bind(); } };
 }
+function checkoutRequestId(uid: string, fingerprint: string): string {
+  const key = `unicart_checkout:${uid}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null") as
+      { fingerprint?: string; id?: string } | null;
+    if (saved?.fingerprint === fingerprint &&
+        typeof saved.id === "string" &&
+        /^[A-Za-z0-9_-]{20,64}$/.test(saved.id)) {
+      return saved.id;
+    }
+  } catch {
+    // Ignore malformed or unavailable local storage and create a fresh key.
+  }
+
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  try {
+    localStorage.setItem(key, JSON.stringify({ fingerprint, id }));
+  } catch {
+    // The current page can still retry with the in-memory ID.
+  }
+  return id;
+}
+
 export function cartPage() {
   const c = getCart(), total = c.reduce((s, i) => s + i.price * i.qty, 0);
-  const checkoutId = crypto.randomUUID().replace(/-/g, "");
   const createCheckout = httpsCallable<{
     checkoutId: string;
     items: Array<{ productId: string; qty: number; expectedPrice: number }>;
@@ -137,16 +160,25 @@ export function cartPage() {
 
         // Final price and stock checks, inventory decrement, and order creation
         // run inside one trusted Firestore transaction on the server.
-        await createCheckout({
-          checkoutId,
-          items: verified.map(({ item, product }) => ({
-            productId: item.id,
-            qty: item.qty,
-            expectedPrice: product.price
-          })),
+        const checkoutItems = verified.map(({ item, product }) => ({
+          productId: item.id,
+          qty: item.qty,
+          expectedPrice: product.price
+        }));
+        const fingerprint = JSON.stringify({
+          items: [...checkoutItems].sort((a, b) => a.productId.localeCompare(b.productId)),
           deliveryAddress: address,
           phone
         });
+        const checkoutId = checkoutRequestId(S.user!.uid, fingerprint);
+
+        await createCheckout({
+          checkoutId,
+          items: checkoutItems,
+          deliveryAddress: address,
+          phone
+        });
+        try { localStorage.removeItem(`unicart_checkout:${S.user!.uid}`); } catch { /* non-fatal */ }
         location.hash = "#/orders"; clearCart();
       } catch (er) { const error = er as { code?: string; message?: string }; $("#msg").textContent = error.message || error.code || "error"; }
     });
