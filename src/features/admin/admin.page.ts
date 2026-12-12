@@ -60,7 +60,7 @@ export async function adminPage() {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]"); if (!b) return;
       const id = b.dataset.id!, act = b.dataset.act!;
       const val = () => {
-        const control = [...document.querySelectorAll<HTMLSelectElement>("[data-sel]")].find((item) => item.dataset.sel === id);
+        const control = Array.from(document.querySelectorAll<HTMLSelectElement>("[data-sel]")).find((item) => item.dataset.sel === id);
         if (!control) throw new Error("status_control_not_found");
         return control.value;
       };
@@ -116,7 +116,7 @@ export async function adminPage() {
         if (act === "deltask" && confirm(t("delete") + "?")) await deleteDoc(doc(db, "tasks", id));
         if (act === "delst") await updateDoc(doc(db, "deliveries", id), { status: val(), updatedBy: S.user!.uid, statusHistory: arrayUnion({ status: val(), at: Date.now() }) });
         if (act.startsWith("rp-")) {
-          const noteInput = [...document.querySelectorAll<HTMLInputElement>("[data-note]")].find((item) => item.dataset.note === id);
+          const noteInput = Array.from(document.querySelectorAll<HTMLInputElement>("[data-note]")).find((item) => item.dataset.note === id);
           await adminReportAction(act, id, reports as unknown as Report[], noteInput?.value.trim() || "");
         }
         toast(t("saved")); reload();
