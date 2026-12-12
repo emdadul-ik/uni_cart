@@ -512,6 +512,7 @@ service cloud.firestore {
 
     match /roleRequests/{requestId} {
       allow create: if active()
+        && request.auth.token.email_verified == true
         && requestId == request.auth.uid + '_' + request.resource.data.role
         && request.resource.data.keys().hasAll(['uid', 'role', 'status', 'createdAt'])
         && request.resource.data.keys().hasOnly(['uid', 'role', 'status', 'createdAt'])
@@ -544,6 +545,7 @@ service cloud.firestore {
             .hasOnly(['status', 'reviewedBy', 'reviewedAt'])
         ) || (
           active()
+          && request.auth.token.email_verified == true
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'rejected'
           && request.resource.data.status == 'pending'
