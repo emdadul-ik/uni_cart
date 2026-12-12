@@ -27,7 +27,7 @@ export const img = (p: { imageURL?: string; name: string }, c = "aspect-[4/3] w-
 const F = { q: "", cat: "", min: "", max: "", sort: "new" };
 const banner = (sub: string) => `<section class="bg-mart text-white"><div class="mx-auto max-w-6xl px-4 py-10"><h1 class="text-3xl font-extrabold">UniMart</h1><p class="mt-2 max-w-2xl text-blue-100">${sub}</p></div></section>`;
 
-const hasVerifiedStock = (p: Product) => Number.isInteger(p.stockQty) && (p.stockQty as number) >= 0;
+const hasVerifiedStock = (p: Product) => Number.isInteger(p.stockQty) && (p.stockQty as number) >= 0 && (p.stockQty as number) <= 100000 && p.available === ((p.stockQty as number) > 0);
 const canPurchase = (p: Product) => hasVerifiedStock(p) && (p.stockQty as number) > 0 && p.available === true;
 const productAvailabilityLabel = (p: Product) => !hasVerifiedStock(p) ? t("stock_unverified") : t(canPurchase(p) ? "in_stock" : "out_stock");
 
