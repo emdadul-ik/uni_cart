@@ -66,11 +66,11 @@ service cloud.firestore {
     function validProduct(data) {
       return data.keys().hasAll([
           'name', 'price', 'category', 'condition', 'description',
-          'imageURL', 'sellerId', 'sellerName', 'available', 'createdAt'
+          'imageURL', 'sellerId', 'sellerName', 'stockQty', 'available', 'createdAt'
         ])
         && data.keys().hasOnly([
           'name', 'price', 'category', 'condition', 'description',
-          'imageURL', 'sellerId', 'sellerName', 'available',
+          'imageURL', 'sellerId', 'sellerName', 'stockQty', 'available',
           'createdAt', 'updatedAt'
         ])
         && data.name is string
