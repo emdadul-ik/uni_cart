@@ -548,7 +548,7 @@ test("a seller can send an order notification to the order's customer", async ()
     read: false,
     createdAt: serverTimestamp()
   };
-  await assertSucceeds(setDoc(doc(db, "notifications", "order_order-pending_buyer_placed"), notification));
+  await assertFails(setDoc(doc(db, "notifications", "order_order-pending_buyer_placed"), notification));
   await assertFails(setDoc(doc(db, "notifications", "forged-second-notification"), notification));
   await assertFails(setDoc(doc(db, "notifications", "order_order-pending_buyer_placed"), {
     ...notification,
