@@ -82,7 +82,11 @@ export async function adminPage() {
           await batch.commit();
         }
         if (act === "delprod" && confirm(t("delete") + "?")) {
-          await deleteDoc(doc(db, "products", id));
+          const removeProduct = httpsCallable<{ productId: string }, { deleted: boolean; imageDeleted: boolean }>(
+            functions,
+            "adminDeleteProduct"
+          );
+          await removeProduct({ productId: id });
         }
         if (act === "ordst") await updateDoc(doc(db, "orders", id), { status: val(), updatedBy: S.user!.uid });
         if (act === "taskst") await updateDoc(doc(db, "tasks", id), { status: val(), updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
