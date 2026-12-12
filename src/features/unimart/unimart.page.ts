@@ -1,5 +1,6 @@
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, writeBatch } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { $, esc, toast } from "../../core/ui";
 import { addToCart, changeQty, clearCart, getCart, updateCartDetails } from "./cart.service";
@@ -7,7 +8,7 @@ import { S } from "../../core/state";
 import { rt } from "../reports/report.page";
 import { reviewsBlock } from "../reviews/review.page";
 
-export type Product = { id: string; name: string; description: string; price: number; category: string; imageURL: string; sellerId: string; sellerName: string; condition: string; available: boolean };
+export type Product = { id: string; name: string; description: string; price: number; category: string; imageURL: string; sellerId: string; sellerName: string; condition: string; available: boolean; stockQty?: number };
 export const CATS = ["Groceries", "Food & Snacks", "Beverages", "Personal Care", "Stationery", "Daily Essentials", "Second-Hand Products"];
 export const catLabel = (c: string) => { const i = CATS.indexOf(c); return i < 0 ? esc(c) : t("c" + i); };
 export const money = (n: number) => "৳" + (typeof n === "number" && Number.isFinite(n) ? n : 0);
@@ -75,6 +76,13 @@ export async function productPage(id: string) {
 }
 export function cartPage() {
   const c = getCart(), total = c.reduce((s, i) => s + i.price * i.qty, 0);
+  const checkoutId = crypto.randomUUID().replace(/-/g, "");
+  const createCheckout = httpsCallable<{
+    checkoutId: string;
+    items: Array<{ productId: string; qty: number; expectedPrice: number }>;
+    deliveryAddress: string;
+    phone: string;
+  }, { orderIds: string[]; totalAmount: number; replayed: boolean }>(functions, "createCheckout");
   const rows = c.map((i) => `<div class="card flex items-center gap-3 !p-3">${img(i, "h-16 w-16 rounded-lg object-cover")}<div class="flex-1"><div class="font-semibold">${esc(i.name)}</div><div class="text-sm text-slate-500">${money(i.price)}</div></div>
     <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${i.id}:1" aria-label="+">+</button></div>
     <button class="text-sm text-red-600" data-q="${i.id}:${-i.qty}">${t("remove")}</button></div>`).join("");
@@ -121,22 +129,18 @@ export function cartPage() {
           return;
         }
 
-        // A batch prevents partial checkout if any order write is rejected.
-        const batch = writeBatch(db);
-        for (const { item, product } of verified) {
-          batch.set(doc(collection(db, "orders")), {
-            customerId: S.user!.uid,
-            customerName: S.profile?.fullName || S.user!.displayName || "",
-            sellerId: product.sellerId,
-            items: [{ productId: item.id, name: product.name, price: product.price, qty: item.qty }],
-            totalAmount: product.price * item.qty,
-            deliveryAddress: address,
-            phone,
-            status: "placed",
-            createdAt: serverTimestamp()
-          });
-        }
-        await batch.commit();
+        // Final price and stock checks, inventory decrement, and order creation
+        // run inside one trusted Firestore transaction on the server.
+        await createCheckout({
+          checkoutId,
+          items: verified.map(({ item, product }) => ({
+            productId: item.id,
+            qty: item.qty,
+            expectedPrice: product.price
+          })),
+          deliveryAddress: address,
+          phone
+        });
         location.hash = "#/orders"; clearCart();
       } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
     });
