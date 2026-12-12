@@ -517,6 +517,25 @@ async function collectMatchingDocuments(
   return snapshot.size;
 }
 
+function ownedStoragePath(
+  downloadUrl: unknown,
+  folder: "products" | "profiles",
+  uid: string
+): string | null {
+  if (typeof downloadUrl !== "string" ||
+      !downloadUrl.startsWith("https://firebasestorage.googleapis.com/")) return null;
+
+  try {
+    const parsed = new URL(downloadUrl);
+    const objectMarker = parsed.pathname.indexOf("/o/");
+    if (objectMarker < 0) return null;
+    const objectPath = decodeURIComponent(parsed.pathname.slice(objectMarker + 3));
+    return objectPath.startsWith(`${folder}/${uid}/`) ? objectPath : null;
+  } catch {
+    return null;
+  }
+}
+
 async function collectDeleteDocuments(
   collectionName: string,
   field: string,
@@ -570,17 +589,52 @@ export const deleteUserAccount = onCall(
     const deletes = new Map<string, DocumentReference>();
     const deletedReference = `deleted_${targetUid}`;
 
-    const productCount = await collectMatchingDocuments(
-      "products", "sellerId", targetUid, writes,
-      () => ({
-        sellerId: deletedReference,
-        sellerName: "Former seller",
-        imageURL: "",
-        available: false,
-        stockQty: 0,
-        updatedAt: FieldValue.serverTimestamp()
-      })
+    // Delete known owned objects individually before anonymizing their URLs.
+    // This avoids a prefix-list operation that can stall on some Storage emulators.
+    // If an image deletion fails, the profile remains suspended and all source
+    // URLs remain available so an administrator can safely retry.
+    const ownedProducts = await db.collection("products")
+      .where("sellerId", "==", targetUid).get();
+    const imagePaths = new Set<string>();
+    const profileImagePath = ownedStoragePath(
+      targetSnapshot.get("photoURL"), "profiles", targetUid
     );
+    if (profileImagePath) imagePaths.add(profileImagePath);
+    for (const product of ownedProducts.docs) {
+      const imagePath = ownedStoragePath(product.get("imageURL"), "products", targetUid);
+      if (imagePath) imagePaths.add(imagePath);
+    }
+
+    const bucket = getStorage().bucket();
+    const paths = [...imagePaths];
+    for (let index = 0; index < paths.length; index += 20) {
+      try {
+        await Promise.all(paths.slice(index, index + 20).map((objectPath) =>
+          bucket.file(objectPath).delete({ ignoreNotFound: true })
+        ));
+      } catch (error) {
+        throw new HttpsError(
+          "internal",
+          "Could not remove owned images. The account is suspended and deletion can be retried.",
+          error
+        );
+      }
+    }
+
+    const productCount = ownedProducts.size;
+    for (const product of ownedProducts.docs) {
+      writes.set(product.ref.path, {
+        ref: product.ref,
+        patch: {
+          sellerId: deletedReference,
+          sellerName: "Former seller",
+          imageURL: "",
+          available: false,
+          stockQty: 0,
+          updatedAt: FieldValue.serverTimestamp()
+        }
+      });
+    }
 
     await collectMatchingDocuments("orders", "customerId", targetUid, writes, () => ({
       customerId: deletedReference,
@@ -646,13 +700,6 @@ export const deleteUserAccount = onCall(
     for (const ref of deletes.values()) writer.delete(ref);
     await writer.delete(db.collection("carts").doc(targetUid));
     await writer.close();
-
-    // Remove all image objects belonging to this account.
-    const bucket = getStorage().bucket();
-    await Promise.all([
-      bucket.deleteFiles({ prefix: `products/${targetUid}/` }),
-      bucket.deleteFiles({ prefix: `profiles/${targetUid}/` })
-    ]);
 
     try {
       await getAuth().deleteUser(targetUid);
