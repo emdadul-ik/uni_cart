@@ -27,7 +27,11 @@ const profile = (uid, roles = ["customer"], suspended = false) => ({
 });
 
 const dbFor = (uid) => env.authenticatedContext(uid).firestore();
-const storageFor = (uid) => env.authenticatedContext(uid).storage();
+const claimsFor = (uid) => ({
+  roles: uid === "seller" || uid === "suspended" ? ["customer", "seller"] : ["customer"],
+  suspended: uid === "suspended"
+});
+const storageFor = (uid) => env.authenticatedContext(uid, claimsFor(uid)).storage();
 const image = new Blob(["small jpeg fixture"], { type: "image/jpeg" });
 
 before(async () => {
