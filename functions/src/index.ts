@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { CheckoutPayload, parseCheckoutPayload } from "./validation.js";
+import { parseCheckoutPayload, type CheckoutPayload } from "./validation.js";
 
 initializeApp();
 
