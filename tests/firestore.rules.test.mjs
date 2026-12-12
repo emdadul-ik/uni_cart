@@ -189,7 +189,9 @@ test("only approved sellers can create product documents", async () => {
   }));
 
   const sellerDb = asUser("seller");
-  await assertSucceeds(setDoc(doc(sellerDb, "products", "seller-product"), product("seller")));
+  const sellerProfile = await assertSucceeds(getDoc(doc(sellerDb, "users", "seller")));
+  assert.deepEqual(sellerProfile.data().roles, ["customer", "seller"]);
+  await assertSucceeds(setDoc(doc(sellerDb, "products", "sellerproduct"), product("seller")));
 });
 
 test("suspended sellers cannot create marketplace products", async () => {
@@ -579,5 +581,35 @@ test("a delivery partner cannot skip delivery status steps", async () => {
     deliveryPartnerId: "partner",
     status: "delivered",
     statusHistory: [{ status: "booked", at: Date.now() }, { status: "delivered", at: Date.now() }]
+  }));
+});
+
+test("legacy role review audit records are visible only to admins and cannot be edited by clients", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "legacyRoleReviews", "seller_seller"), {
+      uid: "seller",
+      role: "seller",
+      decision: "retain",
+      status: "retained",
+      reviewedBy: "admin",
+      reviewedAt: now
+    });
+  });
+
+  const adminDb = asUser("admin");
+  const sellerDb = asUser("seller");
+  await assertSucceeds(getDoc(doc(adminDb, "legacyRoleReviews", "seller_seller")));
+  await assertFails(getDoc(doc(sellerDb, "legacyRoleReviews", "seller_seller")));
+  await assertFails(setDoc(doc(adminDb, "legacyRoleReviews", "new-review"), {
+    uid: "seller",
+    role: "seller",
+    decision: "retain",
+    status: "retained",
+    reviewedBy: "admin",
+    reviewedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(adminDb, "legacyRoleReviews", "seller_seller"), {
+    decision: "revoke",
+    status: "revoked"
   }));
 });
