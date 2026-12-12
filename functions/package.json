@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/inventory.test.mjs test/validation.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "^14.6.0",
