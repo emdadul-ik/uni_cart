@@ -62,7 +62,7 @@ const dt = (k: string) => UD[k][getLang() === "en" ? 0 : 1];
 
 function deliveryHero() {
   const pic = image("delivery-hero");
-  const art = pic ? `<img src="${pic}" alt="UniDelivery" class="w-full rounded-2xl shadow-lg">`
+  const art = pic ? `<img src="${esc(pic)}" alt="UniDelivery" class="w-full rounded-2xl shadow-lg">`
     : `<svg viewBox="0 0 400 260" role="img" aria-label="Parcel route from pickup A to destination B" class="w-full rounded-2xl bg-white/10">
         <path d="M60 200 C 130 60, 260 240, 340 70" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="3 12" stroke-linecap="round"/>
         <circle cx="60" cy="200" r="16" fill="#fff"/><text x="60" y="206" text-anchor="middle" font-size="16" font-weight="700" fill="#5B21B6">A</text>
