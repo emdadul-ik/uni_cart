@@ -26,7 +26,10 @@ export async function ordersPage() {
   return { html: `<section class="mx-auto max-w-3xl px-4 py-10">${sec(t("my_orders"), mine, false)}${recv ? sec(t("orders_recv"), recv, true) : ""}</section>`,
   bind() {
     document.querySelectorAll<HTMLElement>("[data-up]").forEach((b) => b.addEventListener("click", async () => {
-      const id = b.dataset.up!, v = $<HTMLSelectElement>(`[data-st="${id}"]`).value;
+      const id = b.dataset.up!;
+      const statusControl = [...document.querySelectorAll<HTMLSelectElement>("[data-st]")].find((item) => item.dataset.st === id);
+      if (!statusControl) return;
+      const v = statusControl.value;
       try { await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch { toast("error"); }
     }));
   } };
