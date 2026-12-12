@@ -101,7 +101,6 @@ before(async () => {
   auth = getAuth(app);
   db = getFirestore(app);
   bucket = getStorage(app).bucket();
-  await bucket.exists();
 });
 
 after(async () => {
