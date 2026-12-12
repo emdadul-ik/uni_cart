@@ -7,28 +7,16 @@ const BN: Record<string, string> = { placed: "অর্ডার হয়েছ
 export const en = (s: string) => s.replace(/_/g, " ");
 export const bn = (s: string) => BN[s] || s;
 
+// Notifications are written by trusted Firestore triggers after a verified
+// order/task/delivery/review/report event. Client-supplied messages are ignored.
 export const notify = (
-  userId: string,
-  text: string,
-  textBn: string,
-  sourceType: "order" | "task" | "taskApplication" | "delivery" | "review" | "report",
-  sourceId: string,
-  eventKey: string
-) => {
-  if (!S.user || !userId || !sourceId || !eventKey) return Promise.resolve();
-  const notificationId = `${sourceType}_${sourceId}_${userId}_${eventKey}`;
-  return setDoc(doc(db, "notifications", notificationId), {
-    userId,
-    actorId: S.user.uid,
-    sourceType,
-    sourceId,
-    eventKey,
-    text,
-    textBn,
-    read: false,
-    createdAt: serverTimestamp()
-  }).catch(() => {});
-};
+  _userId: string,
+  _text: string,
+  _textBn: string,
+  _sourceType: "order" | "task" | "taskApplication" | "delivery" | "review" | "report",
+  _sourceId: string,
+  _eventKey: string
+): Promise<void> => Promise.resolve();
 
 export async function addRole(role: string) {
   if (!S.user) throw new Error("authentication_required");
