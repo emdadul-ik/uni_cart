@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
+import { getStorage } from "firebase-admin/storage";
+import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { reserveStock } from "./inventory.js";
@@ -487,5 +489,185 @@ export const notifyUserOfRoleDecision = onDocumentUpdated(
         ? `${String(after.role)} রোলের জন্য আপনার আবেদন অনুমোদিত হয়েছে।`
         : `${String(after.role)} রোলের জন্য আপনার আবেদন বাতিল হয়েছে।`
     });
+  }
+);
+
+
+type PendingWrite = {
+  ref: DocumentReference;
+  patch: Record<string, unknown>;
+};
+
+async function collectMatchingDocuments(
+  collectionName: string,
+  field: string,
+  uid: string,
+  writes: Map<string, PendingWrite>,
+  patchFor: (data: FirebaseFirestore.DocumentData) => Record<string, unknown>
+) {
+  const snapshot = await db.collection(collectionName).where(field, "==", uid).get();
+  for (const document of snapshot.docs) {
+    const current = writes.get(document.ref.path);
+    const patch = patchFor(document.data());
+    writes.set(document.ref.path, {
+      ref: document.ref,
+      patch: { ...(current?.patch || {}), ...patch }
+    });
+  }
+  return snapshot.size;
+}
+
+async function collectDeleteDocuments(
+  collectionName: string,
+  field: string,
+  uid: string,
+  deletes: Map<string, DocumentReference>
+) {
+  const snapshot = await db.collection(collectionName).where(field, "==", uid).get();
+  for (const document of snapshot.docs) deletes.set(document.ref.path, document.ref);
+  return snapshot.size;
+}
+
+export const deleteUserAccount = onCall(
+  { region: "asia-south1", maxInstances: 2, enforceAppCheck: false },
+  async (request) => {
+    const adminUid = request.auth?.uid;
+    if (!adminUid) throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+
+    const targetUid = request.data?.uid;
+    if (typeof targetUid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(targetUid)) {
+      throw new HttpsError("invalid-argument", "A valid user ID is required.");
+    }
+    if (targetUid === adminUid) {
+      throw new HttpsError("failed-precondition", "You cannot delete your own administrator account.");
+    }
+
+    const adminRef = db.collection("users").doc(adminUid);
+    const adminSnapshot = await adminRef.get();
+    const adminRoles = adminSnapshot.get("roles");
+    if (!adminSnapshot.exists || adminSnapshot.get("suspended") === true ||
+        !Array.isArray(adminRoles) || !adminRoles.includes("admin")) {
+      throw new HttpsError("permission-denied", "Administrator access is required.");
+    }
+
+    const targetRef = db.collection("users").doc(targetUid);
+    const targetSnapshot = await targetRef.get();
+    const targetRoles = targetSnapshot.get("roles");
+    if (Array.isArray(targetRoles) && targetRoles.includes("admin")) {
+      throw new HttpsError("failed-precondition", "Administrator accounts cannot be deleted from this screen.");
+    }
+
+    // Suspend first. If cleanup fails, the account remains blocked and an admin
+    // can safely retry this operation.
+    if (targetSnapshot.exists) {
+      await targetRef.set({
+        suspended: true,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+    }
+
+    const writes = new Map<string, PendingWrite>();
+    const deletes = new Map<string, DocumentReference>();
+    const deletedReference = `deleted_${targetUid}`;
+
+    const productCount = await collectMatchingDocuments(
+      "products", "sellerId", targetUid, writes,
+      () => ({
+        available: false,
+        stockQty: 0,
+        sellerName: "Former seller",
+        updatedAt: FieldValue.serverTimestamp()
+      })
+    );
+
+    await collectMatchingDocuments("orders", "customerId", targetUid, writes, () => ({
+      customerId: deletedReference,
+      customerName: "Deleted user",
+      deliveryAddress: "Removed for privacy",
+      phone: ""
+    }));
+    await collectMatchingDocuments("orders", "sellerId", targetUid, writes, () => ({
+      sellerId: deletedReference
+    }));
+
+    await collectMatchingDocuments("tasks", "customerId", targetUid, writes, (task) => ({
+      customerId: deletedReference,
+      customerName: "Deleted user",
+      providerId: null,
+      providerName: FieldValue.delete(),
+      status: ["open", "assigned", "in_progress"].includes(String(task.status))
+        ? "cancelled" : task.status,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: "system"
+    }));
+    await collectMatchingDocuments("tasks", "providerId", targetUid, writes, (task) => ({
+      providerId: null,
+      providerName: FieldValue.delete(),
+      status: ["assigned", "in_progress"].includes(String(task.status))
+        ? "cancelled" : task.status,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: "system"
+    }));
+
+    await collectMatchingDocuments("deliveries", "customerId", targetUid, writes, () => ({
+      customerId: deletedReference,
+      status: "cancelled",
+      partnerVisible: false,
+      updatedBy: "system",
+      statusHistory: FieldValue.arrayUnion({ status: "cancelled", at: Date.now() })
+    }));
+    await collectMatchingDocuments("deliveries", "deliveryPartnerId", targetUid, writes, () => ({
+      deliveryPartnerId: null,
+      partnerVisible: false,
+      status: "cancelled",
+      updatedBy: "system",
+      statusHistory: FieldValue.arrayUnion({ status: "cancelled", at: Date.now() })
+    }));
+
+    const reviewCount = await collectDeleteDocuments("reviews", "reviewerId", targetUid, deletes);
+    const reportCount = await collectDeleteDocuments("reports", "reporterId", targetUid, deletes);
+    await collectMatchingDocuments("reports", "sellerId", targetUid, writes, () => ({
+      sellerId: deletedReference,
+      sellerName: "Former seller"
+    }));
+    await collectDeleteDocuments("taskApplications", "providerId", targetUid, deletes);
+    await collectDeleteDocuments("taskApplications", "customerId", targetUid, deletes);
+    await collectDeleteDocuments("roleRequests", "uid", targetUid, deletes);
+    await collectDeleteDocuments("deliveryPrivate", "customerId", targetUid, deletes);
+    await collectDeleteDocuments("notifications", "userId", targetUid, deletes);
+    await collectMatchingDocuments("notifications", "actorId", targetUid, writes, () => ({
+      actorId: "deleted"
+    }));
+
+    const writer = db.bulkWriter();
+    for (const write of writes.values()) writer.update(write.ref, write.patch);
+    for (const ref of deletes.values()) writer.delete(ref);
+    await writer.delete(db.collection("carts").doc(targetUid));
+    await writer.close();
+
+    // Remove all image objects belonging to this account.
+    const bucket = getStorage().bucket();
+    await Promise.all([
+      bucket.deleteFiles({ prefix: `products/${targetUid}/` }),
+      bucket.deleteFiles({ prefix: `profiles/${targetUid}/` })
+    ]);
+
+    try {
+      await getAuth().deleteUser(targetUid);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code !== "auth/user-not-found") throw error;
+    }
+
+    if (targetSnapshot.exists) {
+      await db.recursiveDelete(targetRef);
+    }
+
+    return {
+      deleted: true,
+      deactivatedProducts: productCount,
+      deletedReviews: reviewCount,
+      deletedReports: reportCount
+    };
   }
 );
