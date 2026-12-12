@@ -87,7 +87,7 @@ export async function adminReportAction(act: string, id: string, reports: Report
     // objects require a trusted Admin SDK cleanup function, not a browser write.
     await deleteDoc(doc(db, "products", r.productId));
   }
-  await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedAt: serverTimestamp() });
+  await updateDoc(doc(db, "reports", id), { status, adminNote: note, updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
   const outcome = { dismissed: "no action was needed", warned: "the seller was warned", removed: "the product was removed" }[status];
   const outcomeBn = { dismissed: "কোনো পদক্ষেপের দরকার হয়নি", warned: "সেলারকে সতর্ক করা হয়েছে", removed: "পণ্যটি সরানো হয়েছে" }[status];
   notify(r.reporterId, `Your report about "${r.productName}" was reviewed: ${outcome}.`, `"${r.productName}" নিয়ে আপনার রিপোর্ট দেখা হয়েছে: ${outcomeBn}।`, "report", id, status);
