@@ -1,5 +1,6 @@
 import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../../core/firebase";
 import { getLang, t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
 import { $, banner, esc, reload, toast } from "../../core/ui";
@@ -27,7 +28,7 @@ export async function adminPage() {
   let body = "";
   if (tab === "over") body = `<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">${card(users.length, "total_users")}${card(products.length, "total_products")}${card(orders.length, "total_orders")}${card(tasks.filter((k) => ["open", "assigned", "in_progress"].includes(k.status)).length, "active_tasks")}${card(deliveries.length, "total_deliv")}</div>`;
   if (tab === "users") body = `<div class="grid gap-3">${users.map((u) => { const adm = (u.roles || []).includes("admin"); return row(`<b>${esc(u.fullName || "")}</b>${u.suspended ? ` <span class="rounded-full bg-red-50 px-2 text-xs font-semibold text-red-700">${L("Suspended", "স্থগিত")}</span>` : ""}<div class="text-sm text-slate-500">${esc(u.email || "")} · ${esc((u.roles || []).join(", "))}</div>`,
-    u.id === S.user!.uid ? "" : btn(u.suspended ? "unsusp" : "susp", u.id, u.suspended ? L("Reactivate", "সক্রিয় করুন") : L("Suspend", "স্থগিত করুন")) + btn(adm ? "unadmin" : "admin", u.id, t(adm ? "remove_admin" : "make_admin"))); }).join("")}</div>`;
+    u.id === S.user!.uid ? "" : btn(u.suspended ? "unsusp" : "susp", u.id, u.suspended ? L("Reactivate", "সক্রিয় করুন") : L("Suspend", "স্থগিত করুন")) + btn(adm ? "unadmin" : "admin", u.id, t(adm ? "remove_admin" : "make_admin")) + (!adm ? btn("deluser", u.id, t("delete"), "btn-ghost text-red-600") : "")); }).join("")}</div>`;
   if (tab === "products") body = `<div class="grid gap-3">${products.map((p) => row(`<b>${esc(p.name)}</b><div class="text-sm text-slate-500">${money(p.price)} · ${esc(p.sellerName || "")}</div>`, btn("delprod", p.id, t("delete")))).join("")}</div>`;
   if (tab === "orders") body = `<div class="grid gap-3">${orders.map((o) => row(`<b>#${o.id.slice(0, 6).toUpperCase()}</b> ${money(o.totalAmount)}<div class="text-sm text-slate-500">${esc(o.customerName || "")}</div>`, select(o.id, ORDER_STATUSES, o.status, "st_") + btn("ordst", o.id, t("update"), "btn-primary"))).join("")}</div>`;
   if (tab === "tasks") body = `<div class="grid gap-3">${tasks.map((k) => row(`<b>${esc(k.title)}</b><div class="text-sm text-slate-500">${money(k.budget)} · ${esc(k.customerName || "")}</div>`, select(k.id, TASK_STATUSES, k.status, "ts_") + btn("taskst", k.id, t("update"), "btn-primary") + btn("deltask", k.id, t("delete")))).join("")}</div>`;
@@ -51,6 +52,18 @@ export async function adminPage() {
         if (act === "unadmin") await updateDoc(doc(db, "users", id), { roles: arrayRemove("admin"), updatedAt: serverTimestamp() });
         if (act === "susp") await updateDoc(doc(db, "users", id), { suspended: true, updatedAt: serverTimestamp() });
         if (act === "unsusp") await updateDoc(doc(db, "users", id), { suspended: false, updatedAt: serverTimestamp() });
+        if (act === "deluser" && confirm(L(
+          "Permanently delete this account and anonymize related personal data?",
+          "এই অ্যাকাউন্ট স্থায়ীভাবে মুছে সংশ্লিষ্ট ব্যক্তিগত তথ্য anonymize করবেন?"
+        ))) {
+          const deleteAccount = httpsCallable<{ uid: string }, {
+            deleted: boolean;
+            deactivatedProducts: number;
+            deletedReviews: number;
+            deletedReports: number;
+          }>(functions, "deleteUserAccount");
+          await deleteAccount({ uid: id });
+        }
         if (act === "role-approve" || act === "role-reject") {
           const request = roleRequests.find((r) => r.id === id);
           if (!request || request.status !== "pending") throw new Error("role_request_not_pending");
