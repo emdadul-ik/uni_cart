@@ -17,10 +17,11 @@ Without a Maps key, delivery booking still works with typed locations; without a
 2. Firestore Database: create it. Run the emulator security tests first; do not publish the new production Rules directly from the Console before the release checklist is complete.
 3. Storage: create the Firebase Storage bucket and copy its exact bucket name into `VITE_FB_STORAGE_BUCKET`. The Storage Rules are included in the later Firebase CLI deployment.
 4. First admin: sign up, then in Firestore open `users/<your uid>` and set `roles` to `["customer","admin"]`.
-5. Install the Firebase CLI, select the intended project (`firebase use --add`), and verify the Firestore region before deploying. The Functions SDK and backend currently use `asia-south1`; update them together if your Firestore database is elsewhere.
-6. Deploy the trusted Functions, Firestore rules/indexes and Storage rules only after the project, region and App Check configuration are verified:
+5. Install the Firebase CLI, select the intended project (`firebase use --add`), and verify the Firestore region. The Functions SDK and backend currently use `asia-south1`; update them together if your Firestore database is elsewhere.
+6. Configure Firebase App Check in Firebase Console using reCAPTCHA v3. Set `VITE_RECAPTCHA_V3_SITE_KEY` in the web app environment. Keep `ENFORCE_APP_CHECK=false` in local/emulator and staging environments until a real browser request is receiving valid App Check tokens.
+7. After verifying the App Check token flow, set `ENFORCE_APP_CHECK=true` in `functions/.env.<PROJECT_ID>` for the production project.
+8. Run the emulator test suite and deploy the trusted Functions, Firestore rules/indexes and Storage rules only after the project, region and App Check configuration are verified:
    `firebase deploy --only functions,firestore:rules,firestore:indexes,storage`
-7. Before production, set `ENFORCE_APP_CHECK=true` in `functions/.env.<PROJECT_ID>` only after a real browser request is receiving valid App Check tokens. Keep it false for local development/emulator use.
 
 ## Account roles and delivery privacy
 New accounts start as customers. Seller, task-provider and delivery-partner access is requested from the relevant page and must be approved from Admin > Role requests. Do not add these roles manually to a normal user's profile.
