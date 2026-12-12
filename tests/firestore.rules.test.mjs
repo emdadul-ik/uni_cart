@@ -335,7 +335,8 @@ test("a seller cannot change customer or monetary fields on an order", async () 
     totalAmount: 1
   }));
   await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), {
-    status: "confirmed"
+    status: "confirmed",
+    updatedBy: "seller"
   }));
 });
 
@@ -401,6 +402,7 @@ test("delivery data is visible only to its customer, assigned partner, eligible 
     deliveryPartnerId: "partner",
     partnerVisible: false,
     status: "pickup_confirmed",
+    updatedBy: "partner",
     statusHistory: arrayUnion({ status: "pickup_confirmed", at: Date.now() })
   }));
   await assertSucceeds(getDoc(doc(partnerDb, "deliveryPrivate", "delivery-open")));
@@ -442,6 +444,7 @@ test("task assignment and application selection succeed atomically", async () =>
     providerId: "provider",
     providerName: "Provider",
     status: "assigned",
+    updatedBy: "buyer",
     updatedAt: serverTimestamp()
   }));
 
@@ -458,7 +461,10 @@ test("task assignment and application selection succeed atomically", async () =>
 
 test("seller can submit an idempotent order status update", async () => {
   const db = asUser("seller");
-  await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), { status: "placed" }));
+  await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), {
+    status: "placed",
+    updatedBy: "seller"
+  }));
 });
 
 test("task selection marks the chosen application and rejects other pending applications atomically", async () => {
