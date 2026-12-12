@@ -8,7 +8,7 @@ This document records work that must be completed before treating UniCart as pro
 - Admin approval for seller, task-provider and delivery-partner roles.
 - Buyer cart isolation and a callable trusted checkout transaction that revalidates prices, reserves/decrements stock, and creates orders atomically.
 - Client order creation is blocked by Firestore Rules; only the trusted Cloud Function can create new orders.
-- Seller product forms now require an explicit stock quantity; availability is derived from stock.
+- Seller product forms now require an explicit stock quantity; availability is derived from stock. Cancelled new orders restore stock only once through a trusted trigger.
 - Private delivery contact and exact address details stored separately from partner-visible request summaries.
 - Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Product image uploads additionally require an active, admin-approved seller; profile images use one fixed object name per user.
 - Firestore composite indexes for delivery and task-application queries.
@@ -21,7 +21,7 @@ This document records work that must be completed before treating UniCart as pro
 
 ## Trusted backend work still required
 
-1. **Checkout and stock follow-up:** The callable `createCheckout` function now re-reads product prices, checks stock and decrements inventory transactionally. Before enabling it in production, backfill a verified `stockQty` for every existing product; old products without stock intentionally fail checkout until a seller/admin enters the real count. Run callable-function integration tests against the Functions + Firestore emulators and verify the configured Functions region matches the Firestore database region.
+1. **Checkout and stock follow-up:** The callable `createCheckout` function now re-reads product prices, checks stock and decrements inventory transactionally. Eligible order cancellation events restore the stock once, using an idempotent Firestore transaction. Before enabling it in production, backfill a verified `stockQty` for every existing product; old products without stock intentionally fail checkout until a seller/admin enters the real count. Run callable-function integration tests against the Functions + Firestore emulators and verify the configured Functions region matches the Firestore database region.
 2. **Notifications follow-up:** Core event triggers are now in place and direct client creation is blocked. Add emulator integration tests for trigger retries and each event type, then monitor event delivery and dead-letter failures.
 3. **Account deletion follow-up:** The Admin SDK callable now deletes the Firebase Authentication account, profile, owned image objects and private records. It anonymizes order/task records and cancels active delivery/task records. Add callable integration tests covering partial failures and retry behavior before production.
 4. **Storage follow-up:** Product image uploads now require an active approved seller and are limited to the seller's own UID folder and 3 MB image files. Admin product/report deletion removes the corresponding image through a trusted callable. The unused report-evidence Storage path remains closed; current report UI stores compressed evidence in Firestore.
