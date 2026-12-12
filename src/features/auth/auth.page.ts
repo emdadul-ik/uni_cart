@@ -33,7 +33,7 @@ export function signupPage() {
     $<HTMLFormElement>("#f").addEventListener("submit", (e) => {
       e.preventDefault();
       if ($<HTMLInputElement>("#pw").value !== $<HTMLInputElement>("#pw2").value) return err(new Error(t("pw_mismatch")));
-      signUpEmail({ fullName: v("fn"), email: v("em"), phone: v("ph"), password: $<HTMLInputElement>("#pw").value }).then(() => ok(t("verify_email_sent"))).catch(err);
+      signUpEmail({ fullName: v("fn"), email: v("em"), phone: v("ph"), password: $<HTMLInputElement>("#pw").value }).then(() => { location.hash = "#/dashboard"; }).catch(err);
     });
   } };
 }
