@@ -57,7 +57,7 @@ This document records work that must be completed before treating UniCart as pro
 ### Firebase App Check
 1. In Firebase Console, open **App Check**, select the UniCart web app, register the reCAPTCHA v3 provider, and add the production domain.
 2. Put the provider's public site key in `VITE_RECAPTCHA_V3_SITE_KEY` in your local `.env` and production hosting environment (for example, Vercel). Do not put private server credentials in any `VITE_` variable.
-3. Copy `functions/.env.example` to `functions/.env.<PROJECT_ID>` and set `ENFORCE_APP_CHECK=true` only after App Check tokens are being received by the real web app. Keep the default false for emulator/local development.
+3. Copy `functions/.env.example` to `functions/.env.unicart-ca02e` and set `ENFORCE_APP_CHECK=true` only after App Check tokens are being received by the real web app. Keep the default false for emulator/local development.
 4. Deploy the Functions update after App Check is configured, then test a real browser checkout and confirm callable requests without a valid App Check token are rejected.
 
 ### Firestore and Functions region
