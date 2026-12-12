@@ -17,6 +17,8 @@ export function initAuth(cb: () => void) {
     if (u) {
       const ref = doc(db, "users", u.uid), s = await getDoc(ref).catch(() => null);
       if (s?.exists()) S.profile = s.data() as Profile;
+      // Fetch the latest role/suspension custom claims before entering protected features.
+      await u.getIdToken(true).catch(() => undefined);
       else if (s && !flags.creating) {
 
         const p: Profile = { uid: u.uid, fullName: u.displayName || "", email: u.email || "", phone: "", photoURL: u.photoURL || "", roles: ["customer"], preferredLanguage: "en" };
