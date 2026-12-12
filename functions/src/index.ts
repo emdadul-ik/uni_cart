@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { reserveStock } from "./inventory.js";
 import { parseCheckoutPayload, type CheckoutPayload } from "./validation.js";
 
 initializeApp();
@@ -99,6 +100,8 @@ export const createCheckout = onCall(
         price: number;
         qty: number;
         stockQty: number;
+        remainingStock: number;
+        available: boolean;
       }> = [];
 
       for (let index = 0; index < payload.items.length; index++) {
@@ -113,12 +116,22 @@ export const createCheckout = onCall(
         const stockQty = product.stockQty;
         const price = product.price;
 
-        if (product.available !== true || !Number.isInteger(stockQty) ||
-            stockQty < 0 || typeof price !== "number" ||
+        if (product.available !== true || typeof price !== "number" ||
             !Number.isFinite(price) || price <= 0 ||
             typeof product.sellerId !== "string" ||
             typeof product.name !== "string") {
-          throw new HttpsError("failed-precondition", "A product needs valid stock information before checkout.");
+          throw new HttpsError("failed-precondition", "A product needs valid price, availability and seller information before checkout.");
+        }
+
+        let reservation: ReturnType<typeof reserveStock>;
+        try {
+          reservation = reserveStock(stockQty, item.qty);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "invalid_stock_quantity";
+          if (reason === "insufficient_stock") {
+            throw new HttpsError("resource-exhausted", `Not enough stock for ${product.name}.`);
+          }
+          throw new HttpsError("failed-precondition", `Inventory for ${product.name} is invalid.`);
         }
 
         if (product.sellerId === uid) {
@@ -136,10 +149,6 @@ export const createCheckout = onCall(
           throw new HttpsError("failed-precondition", `The price of ${product.name} changed. Review your cart and try again.`);
         }
 
-        if (stockQty < item.qty) {
-          throw new HttpsError("resource-exhausted", `Not enough stock for ${product.name}.`);
-        }
-
         totalAmount += price * item.qty;
         if (!Number.isFinite(totalAmount) || totalAmount > Number.MAX_SAFE_INTEGER) {
           throw new HttpsError("invalid-argument", "The checkout total is too large.");
@@ -151,18 +160,18 @@ export const createCheckout = onCall(
           name: product.name,
           price,
           qty: item.qty,
-          stockQty
+          stockQty,
+          remainingStock: reservation.remainingStock,
+          available: reservation.available
         });
       }
 
       for (let index = 0; index < verified.length; index++) {
         const item = verified[index];
         const orderRef = orderRefs[index];
-        const remainingStock = item.stockQty - item.qty;
-
         transaction.update(productRefs[index], {
-          stockQty: remainingStock,
-          available: remainingStock > 0,
+          stockQty: item.remainingStock,
+          available: item.available,
           updatedAt: FieldValue.serverTimestamp()
         });
 
