@@ -9,7 +9,7 @@ Built with HTML, Tailwind CSS, TypeScript, Firebase (Authentication and Firestor
 
 Copy `.env.example` to `.env` and fill in the Firebase Web App values from Project settings > General > Your apps.
 Set `VITE_FB_STORAGE_BUCKET` to the exact Storage bucket name shown in Firebase Storage.
-Add `VITE_GMAPS_KEY` to enable the delivery map (enable Maps JavaScript API and Directions API in Google Cloud). Restrict the key by HTTP referrer to your local/production domains and by API to only the APIs the app uses.
+Add `VITE_GMAPS_KEY` to enable the delivery map (enable Maps JavaScript API and Directions API in Google Cloud). Restrict the key by HTTP referrer to your local/production domains and by API to only the APIs the app uses. For Firebase App Check, register the web app with reCAPTCHA v3 in Firebase Console and set `VITE_RECAPTCHA_V3_SITE_KEY` to the public site key. App Check enforcement for callable Functions stays off until the production site key is deployed and verified.
 Without a Maps key, delivery booking still works with typed locations; without a Storage bucket, new profile and product image uploads are unavailable.
 
 ## Firebase setup
@@ -17,8 +17,10 @@ Without a Maps key, delivery booking still works with typed locations; without a
 2. Firestore Database: create it, then paste `firebase-rules/firestore.rules` in the **Rules** tab and click **Publish**.
 3. Storage: create the Firebase Storage bucket, copy its exact bucket name into `VITE_FB_STORAGE_BUCKET`, and publish `firebase-rules/storage.rules` in Storage > Rules.
 4. First admin: sign up, then in Firestore open `users/<your uid>` and set `roles` to `["customer","admin"]`.
-5. Deploy the Firestore composite indexes and rules with Firebase CLI after selecting the correct project:
-   `firebase deploy --only firestore:rules,firestore:indexes,storage`
+5. Install the Firebase CLI, select the intended project (`firebase use --add`), and verify the Firestore region before deploying. The Functions SDK and backend currently use `asia-south1`; update them together if your Firestore database is elsewhere.
+6. Deploy the trusted Functions, Firestore rules/indexes and Storage rules only after the project, region and App Check configuration are verified:
+   `firebase deploy --only functions,firestore:rules,firestore:indexes,storage`
+7. Before production, set `ENFORCE_APP_CHECK=true` in `functions/.env.<PROJECT_ID>` only after a real browser request is receiving valid App Check tokens. Keep it false for local development/emulator use.
 
 ## Account roles and delivery privacy
 New accounts start as customers. Seller, task-provider and delivery-partner access is requested from the relevant page and must be approved from Admin > Role requests. Do not add these roles manually to a normal user's profile.
@@ -26,7 +28,7 @@ Unassigned delivery partners see only an approximate pickup/destination area, pa
 
 ## Deploy
 Push to GitHub, import the repo in Vercel, and add the `VITE_*` values from `.env` as environment variables.
-Then add your Vercel domain in Firebase > Authentication > Settings > Authorized domains.
+Then add your Vercel domain in Firebase > Authentication > Settings > Authorized domains. Set all required Vite environment variables, including `VITE_RECAPTCHA_V3_SITE_KEY` after registering App Check. Never place service-account credentials or other private server secrets in a `VITE_` variable.
 
 ## Edit
 Contact details: `CONTACT` in `src/core/ui.ts`. Logo: `src/assets/images/logo.png`.
