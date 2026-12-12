@@ -792,3 +792,33 @@ export const restockCancelledOrder = onDocumentUpdated(
     });
   }
 );
+
+
+// Mirror approved roles and suspension state into Firebase Auth custom claims so
+// Cloud Storage Rules can enforce seller permissions without cross-service reads.
+export const syncUserAccessClaims = onDocumentWritten(
+  { document: "users/{uid}", region: "asia-south1", maxInstances: 5 },
+  async (event) => {
+    const uid = event.params.uid;
+    const after = event.data?.after;
+    const profile = after?.exists ? after.data() : null;
+
+    try {
+      const authUser = await getAuth().getUser(uid);
+      const existing = authUser.customClaims || {};
+      const roles = profile && Array.isArray(profile.roles)
+        ? profile.roles.filter((role: unknown): role is string => typeof role === "string")
+        : [];
+
+      await getAuth().setCustomUserClaims(uid, {
+        ...existing,
+        roles,
+        suspended: profile?.suspended === true
+      });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "auth/user-not-found") return;
+      throw error;
+    }
+  }
+);
