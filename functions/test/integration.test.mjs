@@ -47,7 +47,8 @@ async function createUser(uid, roles = ["customer"]) {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, returnSecureToken: true })
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+      signal: AbortSignal.timeout(30000)
     }
   );
   const body = await response.json();
@@ -66,7 +67,8 @@ async function callFunction(name, token, data) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({ data })
+      body: JSON.stringify({ data }),
+      signal: AbortSignal.timeout(30000)
     }
   );
   return { httpStatus: response.status, body: await response.json() };
