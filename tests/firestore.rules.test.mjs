@@ -194,6 +194,19 @@ test("only approved sellers can create product documents", async () => {
   await assertSucceeds(setDoc(doc(sellerDb, "products", "sellerproduct"), product("seller")));
 });
 
+test("sellers can sync a profile name change but cannot transfer product ownership", async () => {
+  const sellerDb = asUser("seller");
+  await assertSucceeds(setDoc(doc(sellerDb, "products", "sellerprofileproduct"), product("seller")));
+  await assertSucceeds(updateDoc(doc(sellerDb, "users", "seller"), { fullName: "Updated Seller" }));
+  await assertSucceeds(updateDoc(doc(sellerDb, "products", "sellerprofileproduct"), {
+    sellerName: "Updated Seller"
+  }));
+  const updated = await assertSucceeds(getDoc(doc(sellerDb, "products", "sellerprofileproduct")));
+  assert.equal(updated.data().sellerName, "Updated Seller");
+  await assertFails(updateDoc(doc(sellerDb, "products", "sellerprofileproduct"), {
+    sellerId: "buyer"
+  }));
+});
 test("suspended sellers cannot create marketplace products", async () => {
   const db = asUser("suspended");
   await assertFails(setDoc(doc(db, "products", "suspended-product"), {
