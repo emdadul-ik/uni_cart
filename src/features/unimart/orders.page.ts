@@ -17,7 +17,7 @@ const load = async (field: string, uid: string): Promise<O[]> => {
 const row = (o: O, seller: boolean) => `<div class="card"><div class="flex flex-wrap items-center justify-between gap-2"><b>#${o.id.slice(0, 6).toUpperCase()}</b><span class="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-brand">${t("st_" + o.status)}</span></div>
   <p class="mt-2 text-sm text-slate-600">${o.items.map((x) => `${esc(x.name)} × ${x.qty}${seller ? "" : ` · <a class="text-red-600 underline" href="#/report?id=${encodeURIComponent(x.productId)}">${rt("report_btn")}</a>`}`).join("<br>")}</p><p class="mt-1 font-bold">${money(o.totalAmount)}</p>
   <p class="text-sm text-slate-500">${seller ? `${t("buyer")}: ${esc(o.customerName || "")} · ${esc(o.phone || "")} · ` : ""}${esc(o.deliveryAddress || "")}</p>
-  ${seller ? `<div class="mt-3 flex gap-2"><select class="input !w-auto" data-st="${esc(o.id)}" aria-label="${t("update")}">${STATUSES.map((s) => `<option value="${s}" ${s === o.status ? "selected" : ""}>${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}" data-cid="${o.customerId}">${t("update")}</button></div>` : ""}</div>`;
+  ${seller ? `<div class="mt-3 flex gap-2"><select class="input !w-auto" data-st="${esc(o.id)}" aria-label="${t("update")}">${STATUSES.map((s) => `<option value="${s}" ${s === o.status ? "selected" : ""}>${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}" data-cid="${esc(o.customerId)}">${t("update")}</button></div>` : ""}</div>`;
 
 export async function ordersPage() {
   const uid = S.user!.uid;
