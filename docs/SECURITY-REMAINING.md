@@ -6,7 +6,9 @@ This document records work that must be completed before treating UniCart as pro
 
 - Firestore authorization and data-shape validation for users, products, orders, tasks, applications, deliveries, reviews, reports and notifications.
 - Admin approval for seller, task-provider and delivery-partner roles.
-- Buyer cart isolation and live product/price checks during atomic checkout.
+- Buyer cart isolation and a callable trusted checkout transaction that revalidates prices, reserves/decrements stock, and creates orders atomically.
+- Client order creation is blocked by Firestore Rules; only the trusted Cloud Function can create new orders.
+- Seller product forms now require an explicit stock quantity; availability is derived from stock.
 - Private delivery contact and exact address details stored separately from partner-visible request summaries.
 - Firebase Storage uploads for new product and profile images, with file-type/size and owner-folder checks. Profile images use one fixed object name per user to avoid unlimited profile-image objects.
 - Firestore composite indexes for delivery and task-application queries.
@@ -16,7 +18,7 @@ This document records work that must be completed before treating UniCart as pro
 
 ## Trusted backend work still required
 
-1. **Checkout and stock:** Add a trusted server endpoint/Cloud Function that re-reads product price and availability, checks stock, reserves/decrements inventory transactionally, and creates orders. The current Firestore rules prevent price tampering, but there is no stock-count/reservation model yet.
+1. **Checkout and stock follow-up:** The callable `createCheckout` function now re-reads product prices, checks stock and decrements inventory transactionally. Before enabling it in production, backfill a verified `stockQty` for every existing product; old products without stock intentionally fail checkout until a seller/admin enters the real count. Run callable-function integration tests against the Functions + Firestore emulators and verify the configured Functions region matches the Firestore database region.
 2. **Notifications:** Move notification creation to server-side triggers for order, task, delivery, review and report events. Current client writes are restricted to an existing source record, matching actor/recipient, current state and a deterministic per-event document ID; server-side creation is still preferable for canonical message content and abuse/rate controls.
 3. **Account deletion:** Implement an Admin SDK callable function that deletes the Firebase Authentication account, profile, private records and owned Storage objects. The UI action that deleted only the Firestore profile is intentionally disabled.
 4. **Storage upload authorization and cleanup:** Product-image uploads are restricted to each account's own UID folder and 3 MB image files, but Storage Rules do not currently confirm the seller role. The app's Firestore rules prevent unapproved users from publishing product documents, but a user could still upload orphan files into their own product folder. A trusted upload endpoint or custom Auth claims are needed for strict role-aware Storage writes and rate limits. Add a trusted function for deleting sellers' product images when an admin removes a product or report. The unused report-evidence Storage path is closed; current report UI stores compressed evidence in Firestore.
@@ -40,7 +42,7 @@ This document records work that must be completed before treating UniCart as pro
 
 - Decide whether email verification and MFA should be mandatory for privileged roles.
 - Build output is passing, but Vite still reports a large shared entry chunk (~794 KB minified, ~203 KB gzip); route pages are split, and Firebase SDK chunking remains a performance follow-up.
-- Enable and configure Firebase App Check for the web app.
+- Upgrade the callable function to `enforceAppCheck: true` after configuring Firebase App Check for the web app; it is currently disabled for the development rollout.
 - Restrict the Google Maps API key to the production domains and only the required APIs.
 - Deploy the new Firestore rules, indexes and Storage rules only after the final emulator suite is green; then smoke-test customer, seller, task-provider, delivery-partner and admin accounts against the deployed Firebase project.
 
