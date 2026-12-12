@@ -671,3 +671,52 @@ export const deleteUserAccount = onCall(
     };
   }
 );
+
+
+export const adminDeleteProduct = onCall(
+  { region: "asia-south1", maxInstances: 3, enforceAppCheck: false },
+  async (request) => {
+    const adminUid = request.auth?.uid;
+    if (!adminUid) throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+
+    const admin = await db.collection("users").doc(adminUid).get();
+    const roles = admin.get("roles");
+    if (!admin.exists || admin.get("suspended") === true ||
+        !Array.isArray(roles) || !roles.includes("admin")) {
+      throw new HttpsError("permission-denied", "Administrator access is required.");
+    }
+
+    const productId = request.data?.productId;
+    if (typeof productId !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(productId)) {
+      throw new HttpsError("invalid-argument", "A valid product ID is required.");
+    }
+
+    const productRef = db.collection("products").doc(productId);
+    const product = await productRef.get();
+    if (!product.exists) return { deleted: true, imageDeleted: false };
+
+    const sellerId = product.get("sellerId");
+    const imageUrl = product.get("imageURL");
+    let imageDeleted = false;
+
+    if (typeof sellerId === "string" && typeof imageUrl === "string" &&
+        imageUrl.startsWith("https://firebasestorage.googleapis.com/")) {
+      try {
+        const parsed = new URL(imageUrl);
+        const objectMatch = parsed.pathname.match(/\\/o\\/(.+)$/);
+        if (objectMatch) {
+          const objectPath = decodeURIComponent(objectMatch[1]);
+          if (objectPath.startsWith(`products/${sellerId}/`)) {
+            await getStorage().bucket().file(objectPath).delete({ ignoreNotFound: true });
+            imageDeleted = true;
+          }
+        }
+      } catch (error) {
+        throw new HttpsError("internal", "Could not remove the product image. The product record was not deleted.", error);
+      }
+    }
+
+    await productRef.delete();
+    return { deleted: true, imageDeleted };
+  }
+);
