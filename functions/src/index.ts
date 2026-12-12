@@ -401,9 +401,10 @@ export const notifyAdminsOfReport = onDocumentCreated(
     if (!report) return;
     const admins = await db.collection("users")
       .where("roles", "array-contains", "admin")
-      .where("suspended", "!=", true)
       .get();
-    await Promise.all(admins.docs.map((admin) => sendNotification({
+    await Promise.all(admins.docs
+      .filter((admin) => admin.data().suspended !== true)
+      .map((admin) => sendNotification({
       userId: admin.id,
       actorId: report.reporterId,
       sourceType: "report",
