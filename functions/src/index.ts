@@ -78,6 +78,19 @@ export const createCheckout = onCall(
         productRefs.map((productRef) => transaction.get(productRef))
       );
 
+      const sellerIds = [...new Set(productSnapshots
+        .filter((snapshot) => snapshot.exists)
+        .map((snapshot) => snapshot.get("sellerId"))
+        .filter((sellerId): sellerId is string => typeof sellerId === "string"))];
+      const sellerRefs = sellerIds.map((sellerId) => db.collection("users").doc(sellerId));
+      const sellerSnapshots = await Promise.all(
+        sellerRefs.map((sellerRef) => transaction.get(sellerRef))
+      );
+      const sellers = new Map(sellerIds.map((sellerId, index) => [
+        sellerId,
+        sellerSnapshots[index]
+      ]));
+
       let totalAmount = 0;
       const verified: Array<{
         productId: string;
@@ -110,6 +123,13 @@ export const createCheckout = onCall(
 
         if (product.sellerId === uid) {
           throw new HttpsError("permission-denied", "You cannot purchase your own product.");
+        }
+
+        const sellerSnapshot = sellers.get(product.sellerId);
+        const sellerRoles = sellerSnapshot?.get("roles");
+        if (!sellerSnapshot?.exists || sellerSnapshot.get("suspended") === true ||
+            !Array.isArray(sellerRoles) || !sellerRoles.includes("seller")) {
+          throw new HttpsError("failed-precondition", "This seller is not currently approved to sell.");
         }
 
         if (price !== item.expectedPrice) {
