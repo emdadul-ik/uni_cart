@@ -233,6 +233,130 @@ test("trusted checkout validates price and stock, is atomic/idempotent, and emit
   assert.equal(notification.get("actorId"), buyerUid);
   assert.equal(notification.get("sourceType"), "order");
   assert.equal(notification.get("sourceId"), orderId);
+
+  await db.collection("orders").doc(orderId).update({
+    status: "cancelled",
+    updatedBy: sellerUid
+  });
+  await waitFor(async () => {
+    const order = await db.collection("orders").doc(orderId).get();
+    return order.get("stockRestoreStatus") === "completed" ? order : null;
+  }, "cancelled order stock restoration");
+  assert.equal((await db.collection("products").doc(productId).get()).get("stockQty"), 5);
+
+  const cancellationId = createHashId("order", orderId, buyerUid, "cancelled");
+  const cancellationNotice = await waitFor(async () => {
+    const notice = await db.collection("notifications").doc(cancellationId).get();
+    return notice.exists ? notice : null;
+  }, "buyer cancellation notification");
+  assert.equal(cancellationNotice.get("actorId"), sellerUid);
+});
+
+test("trusted event triggers notify task, delivery, review, report and role-request participants", async () => {
+  const customerUid = unique("event_customer");
+  const providerUid = unique("event_provider");
+  const sellerUid = unique("event_seller");
+  const partnerUid = unique("event_partner");
+  const adminUid = unique("event_admin");
+
+  await createUser(customerUid);
+  await createUser(providerUid, ["customer", "task_provider"]);
+  await createUser(sellerUid, ["customer", "seller"]);
+  await createUser(partnerUid, ["customer", "delivery_partner"]);
+  await createUser(adminUid, ["admin"]);
+
+  const taskId = unique("task");
+  await db.collection("tasks").doc(taskId).set({
+    title: "Integration test task",
+    customerId: customerUid,
+    customerName: customerUid,
+    providerId: null,
+    status: "open",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("tasks").doc(taskId).update({
+    providerId: providerUid,
+    providerName: providerUid,
+    status: "assigned",
+    updatedBy: customerUid
+  });
+  await expectNotification("task", taskId, providerUid, "assigned", customerUid);
+
+  const applicationId = taskId + "_" + providerUid;
+  await db.collection("taskApplications").doc(applicationId).set({
+    taskId,
+    taskTitle: "Integration test task",
+    customerId: customerUid,
+    providerId: providerUid,
+    providerName: providerUid,
+    message: "I can do this task.",
+    status: "pending",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await expectNotification("taskApplication", applicationId, customerUid, "pending", providerUid);
+
+  const deliveryId = unique("delivery");
+  await db.collection("deliveries").doc(deliveryId).set({
+    trackingId: "UC-" + deliveryId,
+    customerId: customerUid,
+    deliveryPartnerId: partnerUid,
+    status: "booked",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("deliveries").doc(deliveryId).update({
+    status: "pickup_confirmed",
+    updatedBy: partnerUid
+  });
+  await expectNotification("delivery", deliveryId, customerUid, "pickup_confirmed", partnerUid);
+
+  const productId = unique("reviewed_product");
+  const reviewId = customerUid + "_" + productId;
+  await db.collection("reviews").doc(reviewId).set({
+    productId,
+    sellerId: sellerUid,
+    reviewerId: customerUid,
+    reviewerName: customerUid,
+    rating: 5,
+    comment: "Good product",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await expectNotification("review", reviewId, sellerUid, "created", customerUid);
+
+  const reportId = customerUid + "_" + productId;
+  await db.collection("reports").doc(reportId).set({
+    productId,
+    productName: "Integration test product",
+    sellerId: sellerUid,
+    sellerName: sellerUid,
+    reporterId: customerUid,
+    reporterName: customerUid,
+    status: "open",
+    reason: "other",
+    details: "Integration test report",
+    evidence: [],
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await expectNotification("report", reportId, adminUid, "opened", customerUid);
+  await db.collection("reports").doc(reportId).update({
+    status: "warned",
+    updatedBy: adminUid
+  });
+  await expectNotification("report", reportId, customerUid, "warned", adminUid);
+  await expectNotification("report", reportId, sellerUid, "warned", adminUid);
+
+  const roleRequestId = customerUid + "_seller";
+  await db.collection("roleRequests").doc(roleRequestId).set({
+    uid: customerUid,
+    role: "seller",
+    status: "pending",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("roleRequests").doc(roleRequestId).update({
+    status: "approved",
+    reviewedBy: adminUid,
+    reviewedAt: FieldValue.serverTimestamp()
+  });
+  await expectNotification("roleRequest", roleRequestId, customerUid, "approved", adminUid);
 });
 
 test("admin product removal deletes the Storage image and user deletion anonymizes related records", async () => {
@@ -320,7 +444,23 @@ test("admin product removal deletes the Storage image and user deletion anonymiz
   assert.equal(anonymizedOrder.get("deliveryAddress"), "Removed for privacy");
   assert.equal((await bucket.file(ownedObject).exists())[0], false);
   await assert.rejects(auth.getUser(targetUid), (error) => error?.code === "auth/user-not-found");
+
+  const retry = assertCallableSuccess(await callFunction("deleteUserAccount", adminToken, { uid: targetUid }));
+  assert.equal(retry.deleted, true);
 });
+
+async function expectNotification(sourceType, sourceId, userId, eventKey, actorId) {
+  const notificationId = createHashId(sourceType, sourceId, userId, eventKey);
+  const notification = await waitFor(async () => {
+    const snapshot = await db.collection("notifications").doc(notificationId).get();
+    return snapshot.exists ? snapshot : null;
+  }, sourceType + " notification (" + eventKey + ")");
+  assert.equal(notification.get("userId"), userId);
+  assert.equal(notification.get("actorId"), actorId);
+  assert.equal(notification.get("sourceType"), sourceType);
+  assert.equal(notification.get("sourceId"), sourceId);
+  return notification;
+}
 
 function createHashId(sourceType, sourceId, userId, eventKey) {
   return createHash("sha256")
