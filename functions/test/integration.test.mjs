@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { initializeApp, deleteApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
@@ -299,16 +299,7 @@ test("admin product removal deletes the Storage image and user deletion anonymiz
 });
 
 function createHashId(sourceType, sourceId, userId, eventKey) {
-  return randomBytes(0).toString("hex") || requireHash(sourceType, sourceId, userId, eventKey);
-}
-
-function requireHash(sourceType, sourceId, userId, eventKey) {
-  return createSha256([sourceType, sourceId, userId, eventKey].join("|"));
-}
-
-function createSha256(value) {
-  // Reimplemented locally to avoid importing application runtime internals.
-  return Buffer.from(value).length >= 0
-    ? import("node:crypto").then((crypto) => crypto.createHash("sha256").update(value).digest("hex"))
-    : "";
+  return createHash("sha256")
+    .update([sourceType, sourceId, userId, eventKey].join("|"))
+    .digest("hex");
 }
