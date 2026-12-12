@@ -11,6 +11,7 @@ import { parseCheckoutPayload, type CheckoutPayload } from "./validation.js";
 initializeApp();
 
 const db = getFirestore();
+const enforceCallableAppCheck = process.env.ENFORCE_APP_CHECK === "true";
 
 function fingerprint(payload: CheckoutPayload): string {
   const normalized = {
@@ -27,7 +28,7 @@ export const createCheckout = onCall(
   {
     region: "asia-south1",
     maxInstances: 5,
-    enforceAppCheck: false
+    enforceAppCheck: enforceCallableAppCheck
   },
   async (request) => {
     const uid = request.auth?.uid;
@@ -548,7 +549,7 @@ async function collectDeleteDocuments(
 }
 
 export const deleteUserAccount = onCall(
-  { region: "asia-south1", maxInstances: 2, enforceAppCheck: false },
+  { region: "asia-south1", maxInstances: 2, enforceAppCheck: enforceCallableAppCheck },
   async (request) => {
     const adminUid = request.auth?.uid;
     if (!adminUid) throw new HttpsError("unauthenticated", "Sign in as an administrator.");
@@ -742,7 +743,7 @@ export const deleteUserAccount = onCall(
 
 
 export const adminDeleteProduct = onCall(
-  { region: "asia-south1", maxInstances: 3, enforceAppCheck: false },
+  { region: "asia-south1", maxInstances: 3, enforceAppCheck: enforceCallableAppCheck },
   async (request) => {
     const adminUid = request.auth?.uid;
     if (!adminUid) throw new HttpsError("unauthenticated", "Sign in as an administrator.");
@@ -896,7 +897,7 @@ export const syncUserAccessClaims = onDocumentWritten(
 // profile. This does not accept client-supplied roles and helps existing users
 // obtain the correct Storage permissions after deployment.
 export const syncMyAccessClaims = onCall(
-  { region: "asia-south1", maxInstances: 10, enforceAppCheck: false },
+  { region: "asia-south1", maxInstances: 10, enforceAppCheck: enforceCallableAppCheck },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Sign in first.");
