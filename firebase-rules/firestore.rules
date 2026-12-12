@@ -582,9 +582,9 @@ service cloud.firestore {
         || (hasRole('seller')
           && resource.data.sellerId == request.auth.uid
           && request.resource.data.sellerId == resource.data.sellerId
-          && request.resource.data.sellerName == resource.data.sellerName
+          && request.resource.data.sellerName == profile().fullName
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'price', 'category', 'condition', 'description', 'imageURL', 'stockQty', 'available', 'updatedAt'])
+            .hasOnly(['name', 'price', 'category', 'condition', 'description', 'imageURL', 'sellerName', 'stockQty', 'available', 'updatedAt'])
           && validProduct(request.resource.data));
 
       allow delete: if isAdmin()
