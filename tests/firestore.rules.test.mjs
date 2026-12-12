@@ -45,7 +45,7 @@ const product = (sellerId, name = "Rice", price = 100) => ({
   category: "Groceries",
   condition: "new",
   description: "Test product",
-  imageURL: "",
+  imageURL: "https://firebasestorage.googleapis.com/v0/b/demo-unicart/o/products%2Fseller%2Fitem.jpg",
   sellerId,
   sellerName: "Seller",
   available: true,
@@ -462,6 +462,7 @@ test("task assignment and application selection succeed atomically", async () =>
     providerId: "provider",
     providerName: "Provider",
     status: "assigned",
+    updatedBy: "buyer",
     updatedAt: serverTimestamp()
   });
   batch.update(doc(buyerDb, "taskApplications", "task-1_provider"), { status: "selected" });
@@ -498,6 +499,7 @@ test("task selection marks the chosen application and rejects other pending appl
     providerId: "provider",
     providerName: "Provider",
     status: "assigned",
+    updatedBy: "buyer",
     updatedAt: serverTimestamp()
   });
   batch.update(doc(buyerDb, "taskApplications", "task-1_provider"), { status: "selected" });
