@@ -110,6 +110,12 @@ export function cartPage() {
               product.price <= 0 || typeof product.sellerId !== "string" ||
               typeof product.name !== "string" || !Number.isInteger(item.qty) ||
               item.qty < 1 || item.qty > 20) throw new Error("product_unavailable");
+          if (!Number.isInteger(product.stockQty) || product.stockQty < 0) {
+            throw new Error(`Inventory is not configured for "${product.name}". Ask the seller to set the actual stock count.`);
+          }
+          if (product.stockQty < item.qty) {
+            throw new Error(`Not enough stock for "${product.name}". Available: ${product.stockQty}.`);
+          }
           return { item, product };
         }));
 
@@ -142,7 +148,7 @@ export function cartPage() {
           phone
         });
         location.hash = "#/orders"; clearCart();
-      } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
+      } catch (er) { const error = er as { code?: string; message?: string }; $("#msg").textContent = error.message || error.code || "error"; }
     });
   } };
 }
