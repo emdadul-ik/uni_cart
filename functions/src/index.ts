@@ -703,9 +703,9 @@ export const adminDeleteProduct = onCall(
         imageUrl.startsWith("https://firebasestorage.googleapis.com/")) {
       try {
         const parsed = new URL(imageUrl);
-        const objectMatch = parsed.pathname.match(/\\/o\\/(.+)$/);
-        if (objectMatch) {
-          const objectPath = decodeURIComponent(objectMatch[1]);
+        const objectMarker = parsed.pathname.indexOf("/o/");
+        if (objectMarker >= 0) {
+          const objectPath = decodeURIComponent(parsed.pathname.slice(objectMarker + 3));
           if (objectPath.startsWith(`products/${sellerId}/`)) {
             await getStorage().bucket().file(objectPath).delete({ ignoreNotFound: true });
             imageDeleted = true;
