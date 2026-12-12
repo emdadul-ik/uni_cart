@@ -112,7 +112,7 @@ export async function taskPage(id: string) {
         toast("error");
       }
     }));
-    $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("task_provider"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch { toast("error"); } });
+    $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("task_provider"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } });
     $<HTMLFormElement>("#ap")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
