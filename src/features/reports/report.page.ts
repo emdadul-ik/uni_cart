@@ -78,7 +78,7 @@ export const reportRow = (r: Report) => `<div class="card"><div class="flex flex
   <div class="mt-3 flex flex-wrap gap-2">${(r.evidence || []).map((src) => `<img src="${esc(src)}" alt="" class="h-40 w-40 rounded-lg object-cover">`).join("")}</div>
   ${r.status === "open" ? `<input data-note="${esc(r.id)}" class="input mt-3" maxlength="200" placeholder="${rt("note")}"><div class="mt-3 flex flex-wrap gap-2">
     <button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-dismiss" data-id="${esc(r.id)}">${rt("dismiss")}</button><button class="btn btn-ghost !py-1.5 text-sm" data-act="rp-warn" data-id="${r.id}">${rt("warn")}</button>
-    <button class="btn btn-primary bg-red-600 !py-1.5 text-sm hover:bg-red-700" data-act="rp-remove" data-id="${r.id}">${rt("remove")}</button></div>` : r.adminNote ? `<p class="mt-2 text-sm text-slate-500">${esc(r.adminNote)}</p>` : ""}</div>`;
+    <button class="btn btn-primary bg-red-600 !py-1.5 text-sm hover:bg-red-700" data-act="rp-remove" data-id="${esc(r.id)}">${rt("remove")}</button></div>` : r.adminNote ? `<p class="mt-2 text-sm text-slate-500">${esc(r.adminNote)}</p>` : ""}</div>`;
 
 export async function adminReportAction(act: string, id: string, reports: Report[], note: string) {
   const r = reports.find((x) => x.id === id); if (!r) return;
