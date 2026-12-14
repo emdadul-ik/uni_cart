@@ -80,10 +80,10 @@ export async function unimartPage() {
         </form>
         <div class="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Product categories">${categories}</div>
       </div>
-      <div class="mt-8 flex flex-wrap items-end justify-between gap-3"><div><div class="text-xs font-extrabold uppercase tracking-[.16em] text-blue-700">DISCOVER</div><h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">Products for campus life</h2><p class="mt-1 text-sm text-slate-500">${list.length} product${list.length === 1 ? "" : "s"} found</p></div>
-        ${hasFilters ? `<button id="clear-filters" class="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-blue-700">Clear filters</button>` : ""}
+      <div class="mt-8 flex flex-wrap items-end justify-between gap-3"><div><div class="text-xs font-extrabold uppercase tracking-[.16em] text-blue-700">${t("um_discover")}</div><h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">${t("um_products_title")}</h2><p class="mt-1 text-sm text-slate-500">${list.length} ${t("um_found")}</p></div>
+        ${hasFilters ? `<button id="clear-filters" class="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-blue-700">${t("um_clear_filters")}</button>` : ""}
       </div>
-      <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">Try changing your search or category filters.</p></div>`}</div>
+      <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">${t("um_try_filters")}</p></div>`}</div>
     </section>`,
   bind() {
     const apply = () => {
@@ -93,7 +93,7 @@ export async function unimartPage() {
       const maxNumber = maxValue ? Number(maxValue) : Infinity;
       if ((minValue && (!Number.isFinite(minNumber) || minNumber < 0)) ||
           (maxValue && (!Number.isFinite(maxNumber) || maxNumber < 0)) || minNumber > maxNumber) {
-        toast("Please enter a valid price range.");
+        toast(t("um_price_error"));
         return;
       }
       F.q = $<HTMLInputElement>("#q").value.trim();
