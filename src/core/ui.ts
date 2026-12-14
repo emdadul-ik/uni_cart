@@ -70,7 +70,7 @@ export function shell(inner: string, route: string) {
       </div>
       <div><h2 class="text-sm font-extrabold text-white">${t("f_services")}</h2><ul class="mt-4 space-y-3 text-sm"><li><a class="transition hover:text-white" href="#/unimart">UniMart</a></li><li><a class="transition hover:text-white" href="#/unitask">UniTask</a></li><li><a class="transition hover:text-white" href="#/unidelivery">UniDelivery</a></li></ul></div>
       <div><h2 class="text-sm font-extrabold text-white">${t("nav_about")}</h2><ul class="mt-4 space-y-3 text-sm"><li><a class="transition hover:text-white" href="#/about">${t("nav_about")}</a></li><li><a class="transition hover:text-white" href="#/services">${t("f_services")}</a></li><li><a class="transition hover:text-white" href="#/contact">${t("nav_contact")}</a></li></ul></div>
-      <div><h2 class="text-sm font-extrabold text-white">${t("f_contact")}</h2><ul class="mt-4 space-y-3 text-sm"><li><a class="transition hover:text-white" href="mailto:${esc(CONTACT.email)}">${esc(CONTACT.email)}</a></li><li>${esc(CONTACT.place)}</li><li class="pt-1"><a class="transition hover:text-white" href="#/privacy">${t("f_privacy")}</a></li><li><a class="transition hover:text-white" href="#/terms">${t("f_terms")}</a></li></ul></div>
+      <div><h2 class="text-sm font-extrabold text-white">${t("f_contact")}</h2><ul class="mt-4 space-y-3 text-sm"><li>${esc(CONTACT.place)}</li><li><a class="transition hover:text-white" href="#/contact">${t("nav_contact")}</a></li><li class="pt-1"><a class="transition hover:text-white" href="#/privacy">${t("f_privacy")}</a></li><li><a class="transition hover:text-white" href="#/terms">${t("f_terms")}</a></li></ul></div>
     </div>
     <div class="border-t border-white/10"><div class="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-5 text-center text-xs text-slate-500 sm:px-8 md:flex-row md:items-center md:justify-between md:text-left"><span>© ${new Date().getFullYear()} UniCart. ${t("f_rights")}</span><span>Made for a better campus experience.</span></div></div>
   </footer>`;
@@ -92,14 +92,15 @@ export function bindShell() {
     mn?.setAttribute("aria-label", "Open navigation menu");
     if (mn) mn.innerHTML = menuIcon;
   }));
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && mm && !mm.classList.contains("hidden")) {
+  mm?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
       mm.classList.add("hidden");
       mn?.setAttribute("aria-expanded", "false");
       mn?.setAttribute("aria-label", "Open navigation menu");
       if (mn) mn.innerHTML = menuIcon;
+      mn?.focus();
     }
-  }, { once: true });
+  });
 }
 
 export function toast(m: string) {
