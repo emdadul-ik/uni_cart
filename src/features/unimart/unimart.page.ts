@@ -31,12 +31,18 @@ const hasVerifiedStock = (p: Product) => Number.isInteger(p.stockQty) && (p.stoc
 const canPurchase = (p: Product) => hasVerifiedStock(p) && (p.stockQty as number) > 0 && p.available === true;
 const productAvailabilityLabel = (p: Product) => !hasVerifiedStock(p) ? t("stock_unverified") : t(canPurchase(p) ? "in_stock" : "out_stock");
 
-const card = (p: Product) => `<div class="card flex flex-col !p-3">${img(p)}
-  <div class="mt-3 flex items-center justify-between text-xs"><span class="font-semibold text-mart">${catLabel(p.category)}</span><span class="${canPurchase(p) ? "text-deliver" : "text-red-600"}">${productAvailabilityLabel(p)}</span></div>
-  <div class="mt-1 font-semibold">${esc(p.name)}</div>
-  <div class="text-xs text-slate-500">${t("sold_by")} ${esc(p.sellerName || "")}${p.category === CATS[6] ? ` · ${t("cn_" + (p.condition || "good"))}` : ""}</div>
-  <div class="mt-1 text-lg font-extrabold">${money(p.price)}</div>
-  <div class="mt-auto flex gap-2 pt-3"><a href="#/product?id=${encodeURIComponent(p.id)}" class="btn btn-ghost !px-3 !py-2 flex-1 text-sm">${t("details")}</a><button data-add="${esc(p.id)}" class="btn btn-primary !px-3 !py-2 flex-1 text-sm" ${canPurchase(p) ? "" : "disabled"}>${t("add_cart")}</button></div></div>`;
+const card = (p: Product) => `<article class="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_28px_rgba(15,23,42,.035)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(15,23,42,.10)] sm:p-4">
+  <a href="#/product?id=${encodeURIComponent(p.id)}" class="relative block overflow-hidden rounded-xl bg-slate-50">${img(p, "aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.04]")}
+    <span class="absolute left-2 top-2 rounded-full border border-white/70 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-slate-700 shadow-sm">${catLabel(p.category)}</span>
+  </a>
+  <div class="flex flex-1 flex-col px-1 pb-1 pt-3">
+    <div class="flex items-center justify-between gap-2 text-[11px] font-semibold"><span class="truncate text-slate-400">${t("sold_by")} ${esc(p.sellerName || "")}</span><span class="shrink-0 ${canPurchase(p) ? "text-emerald-600" : "text-amber-700"}">${productAvailabilityLabel(p)}</span></div>
+    <a href="#/product?id=${encodeURIComponent(p.id)}" class="mt-2 line-clamp-2 min-h-10 text-sm font-bold leading-5 text-slate-900 transition group-hover:text-blue-700">${esc(p.name)}</a>
+    ${p.category === CATS[6] ? `<div class="mt-1 text-xs text-slate-500">${t("cond")}: ${t("cn_" + (p.condition || "good"))}</div>` : ""}
+    <div class="mt-auto flex items-end justify-between gap-2 pt-4"><span class="text-lg font-extrabold tracking-tight text-slate-950">${money(p.price)}</span><a href="#/product?id=${encodeURIComponent(p.id)}" class="text-xs font-bold text-blue-700 hover:text-blue-900">${t("details")} →</a></div>
+    <button data-add="${esc(p.id)}" class="btn btn-primary mt-3 w-full !min-h-10 !py-2 text-xs" ${canPurchase(p) ? "" : "disabled"}>${t("add_cart")}</button>
+  </div>
+</article>`;
 
 function bindAdd(list: Product[]) {
   document.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => b.addEventListener("click", () => {
@@ -46,21 +52,67 @@ function bindAdd(list: Product[]) {
 
 export async function unimartPage() {
   const all = await allProducts().catch(() => [] as Product[]);
-  const q = F.q.toLowerCase(), min = F.min ? +F.min : 0, max = F.max ? +F.max : Infinity;
+  const q = F.q.toLowerCase(), min = F.min ? Number(F.min) : 0, max = F.max ? Number(F.max) : Infinity;
   const list = all.filter((p) => (!F.cat || p.category === F.cat) && p.price >= min && p.price <= max && (!q || (p.name + " " + (p.description || "")).toLowerCase().includes(q)));
   if (F.sort === "low") list.sort((a, b) => a.price - b.price); else if (F.sort === "high") list.sort((a, b) => b.price - a.price);
-  const opt = (v: string, l: string, cur: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
-  return { html: `${banner(t("um_sub"))}<section class="mx-auto max-w-6xl px-4 py-8">
-    <form id="flt" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"><input id="q" class="input lg:col-span-2" type="search" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}">
-    <select id="cat" class="input" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${CATS.map((c, i) => opt(c, t("c" + i), F.cat)).join("")}</select>
-    <input id="min" class="input" type="number" min="0" placeholder="${t("min_p")}" value="${esc(F.min)}"><input id="max" class="input" type="number" min="0" placeholder="${t("max_p")}" value="${esc(F.max)}">
-    <select id="sort" class="input">${opt("new", t("s_new"), F.sort)}${opt("low", t("s_low"), F.sort)}${opt("high", t("s_high"), F.sort)}</select>
-    <button class="btn btn-primary sm:col-span-2 lg:col-span-6">${t("apply")}</button></form>
-    <div class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<p class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">${t("no_products")}</p>`}</div></section>`,
+  const opt = (v: string, l: string, cur: string) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${l}</option>`;
+  const categories = [`<button type="button" data-category="" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${!F.cat ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("all_cat")}</button>`,
+    ...CATS.map((category, i) => `<button type="button" data-category="${esc(category)}" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${F.cat === category ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("c" + i)}</button>`)].join("");
+  const hasFilters = !!(F.q || F.cat || F.min || F.max);
+  return { html: `
+    <section class="relative overflow-hidden bg-gradient-to-br from-[#10254c] via-[#173d78] to-[#2563eb] text-white">
+      <div class="absolute -right-20 -top-28 h-80 w-80 rounded-full bg-blue-300/15 blur-3xl"></div>
+      <div class="relative mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
+        <div class="text-xs font-extrabold uppercase tracking-[.2em] text-blue-200">UNICART MARKETPLACE</div>
+        <div class="mt-3 grid gap-6 md:grid-cols-[1fr_auto] md:items-end"><div><h1 class="text-4xl font-extrabold tracking-tight sm:text-5xl">UniMart<span class="text-blue-300">.</span></h1><p class="mt-3 max-w-2xl text-sm leading-7 text-blue-100 sm:text-base">${t("um_sub")}</p></div>
+        <div class="rounded-2xl border border-white/15 bg-white/10 px-5 py-4 backdrop-blur"><div class="text-2xl font-extrabold">${all.length}</div><div class="mt-1 text-xs font-semibold text-blue-100">Listed products</div></div></div>
+      </div>
+    </section>
+    <section class="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(15,23,42,.045)] sm:p-5">
+        <form id="flt" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.6fr)_minmax(150px,1fr)_minmax(110px,.7fr)_minmax(110px,.7fr)_minmax(160px,1fr)_auto]">
+          <label class="relative block"><span class="sr-only">${t("search")}</span><svg viewBox="0 0 24 24" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="q" class="input pl-10" type="search" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}"></label>
+          <label><span class="sr-only">${t("p_cat")}</span><select id="cat" class="input" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${CATS.map((category, i) => opt(category, t("c" + i), F.cat)).join("")}</select></label>
+          <label><span class="sr-only">${t("min_p")}</span><input id="min" class="input" type="number" min="0" step="1" placeholder="${t("min_p")}" value="${esc(F.min)}"></label>
+          <label><span class="sr-only">${t("max_p")}</span><input id="max" class="input" type="number" min="0" step="1" placeholder="${t("max_p")}" value="${esc(F.max)}"></label>
+          <label><span class="sr-only">Sort products</span><select id="sort" class="input" aria-label="Sort products">${opt("new", t("s_new"), F.sort)}${opt("low", t("s_low"), F.sort)}${opt("high", t("s_high"), F.sort)}</select></label>
+          <button class="btn btn-primary">${t("apply")}</button>
+        </form>
+        <div class="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Product categories">${categories}</div>
+      </div>
+      <div class="mt-8 flex flex-wrap items-end justify-between gap-3"><div><div class="text-xs font-extrabold uppercase tracking-[.16em] text-blue-700">DISCOVER</div><h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">Products for campus life</h2><p class="mt-1 text-sm text-slate-500">${list.length} product${list.length === 1 ? "" : "s"} found</p></div>
+        ${hasFilters ? `<button id="clear-filters" class="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-blue-700">Clear filters</button>` : ""}
+      </div>
+      <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">Try changing your search or category filters.</p></div>`}</div>
+    </section>`,
   bind() {
-    const apply = () => { F.q = $<HTMLInputElement>("#q").value.trim(); F.cat = $<HTMLSelectElement>("#cat").value; F.min = $<HTMLInputElement>("#min").value; F.max = $<HTMLInputElement>("#max").value; F.sort = $<HTMLSelectElement>("#sort").value; window.dispatchEvent(new HashChangeEvent("hashchange")); };
+    const apply = () => {
+      const minValue = $<HTMLInputElement>("#min").value.trim();
+      const maxValue = $<HTMLInputElement>("#max").value.trim();
+      const minNumber = minValue ? Number(minValue) : 0;
+      const maxNumber = maxValue ? Number(maxValue) : Infinity;
+      if ((minValue && (!Number.isFinite(minNumber) || minNumber < 0)) ||
+          (maxValue && (!Number.isFinite(maxNumber) || maxNumber < 0)) || minNumber > maxNumber) {
+        toast("Please enter a valid price range.");
+        return;
+      }
+      F.q = $<HTMLInputElement>("#q").value.trim();
+      F.cat = $<HTMLSelectElement>("#cat").value;
+      F.min = minValue;
+      F.max = maxValue;
+      F.sort = $<HTMLSelectElement>("#sort").value;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
     $<HTMLFormElement>("#flt").addEventListener("submit", (e) => { e.preventDefault(); apply(); });
     ["cat", "sort"].forEach((id) => $("#" + id).addEventListener("change", apply));
+    document.querySelectorAll<HTMLButtonElement>("[data-category]").forEach((button) => button.addEventListener("click", () => {
+      F.cat = button.dataset.category || "";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    }));
+    $("#clear-filters")?.addEventListener("click", () => {
+      F.q = ""; F.cat = ""; F.min = ""; F.max = ""; F.sort = "new";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
     bindAdd(all);
   } };
 }
