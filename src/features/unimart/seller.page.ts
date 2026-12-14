@@ -46,7 +46,22 @@ export async function sellerPage() {
     <p id="msg" role="alert" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
   bind() {
     document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
-    document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { const product = list.find((x) => x.id === b.dataset.dl); await deleteDoc(doc(db, "products", b.dataset.dl!)); try { await removePublicImage(product?.imageURL); } catch { toast("Product deleted; image cleanup needs retry."); } reload(); } }));
+    document.querySelectorAll<HTMLButtonElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm(t("confirm_del")) || b.disabled) return;
+      const product = list.find((x) => x.id === b.dataset.dl);
+      if (!product) { toast("Product not found. Refresh and try again."); return; }
+      b.disabled = true;
+      try {
+        await deleteDoc(doc(db, "products", product.id));
+      } catch (error) {
+        b.disabled = false;
+        toast(error instanceof Error ? error.message : "Could not delete product. Please try again.");
+        return;
+      }
+      try { await removePublicImage(product.imageURL); }
+      catch { toast("Product deleted; image cleanup needs retry."); }
+      reload();
+    }));
     $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
       ev.preventDefault(); const file = $<HTMLInputElement>("#pi").files?.[0], msg = $("#msg"); msg.textContent = "";
