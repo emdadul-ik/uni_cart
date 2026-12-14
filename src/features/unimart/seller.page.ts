@@ -46,12 +46,13 @@ export async function sellerPage() {
     <p id="msg" role="alert" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
   bind() {
     document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
-    document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { const product = list.find((x) => x.id === b.dataset.dl); await deleteDoc(doc(db, "products", b.dataset.dl!)); await removePublicImage(product?.imageURL); reload(); } }));
+    document.querySelectorAll<HTMLElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => { if (confirm(t("confirm_del"))) { const product = list.find((x) => x.id === b.dataset.dl); await deleteDoc(doc(db, "products", b.dataset.dl!)); try { await removePublicImage(product?.imageURL); } catch { toast("Product deleted; image cleanup needs retry."); } reload(); } }));
     $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
       ev.preventDefault(); const file = $<HTMLInputElement>("#pi").files?.[0], msg = $("#msg"); msg.textContent = "";
       if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { msg.textContent = t("bad_img"); return; }
       let pendingImageURL: string | undefined;
+      let productSaved = false;
       try {
         const oldImageURL = editing?.imageURL;
         const imageURL = file ? await upload(file) : editing!.imageURL;
@@ -64,11 +65,17 @@ export async function sellerPage() {
           description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
         else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
-        if (file && oldImageURL) await removePublicImage(oldImageURL);
+        productSaved = true;
+        if (file && oldImageURL) {
+          try { await removePublicImage(oldImageURL); }
+          catch { toast("Product saved; previous image cleanup needs retry."); }
+        }
         pendingImageURL = undefined;
         editing = null; toast(t("save")); reload();
       } catch (er) {
-        if (pendingImageURL) await removePublicImage(pendingImageURL);
+        if (pendingImageURL && !productSaved) {
+          try { await removePublicImage(pendingImageURL); } catch { /* Preserve the original save error. */ }
+        }
         msg.textContent = (er as { code?: string }).code || (er instanceof Error ? er.message : "error");
       }
     });
