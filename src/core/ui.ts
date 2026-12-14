@@ -28,10 +28,10 @@ export function shell(inner: string, route: string) {
     : [];
   const accountNav = privateLinks.map(([r, k]) => navLink(r, k, route, true)).join("");
   const authDesktop = S.user
-    ? `<a href="#/dashboard" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"><span class="grid h-6 w-6 place-items-center rounded-full bg-blue-100 text-xs font-extrabold text-blue-700">${esc((S.profile?.fullName || S.user.displayName || S.user.email || "U").trim().charAt(0).toUpperCase())}</span><span class="max-w-28 truncate">${esc(S.profile?.fullName || S.user.displayName || t("dashboard"))}</span></a><button id="lo" class="btn btn-ghost !min-h-10 !px-3.5 !py-2 text-sm">${t("logout")}</button>`
+    ? `<a href="#/dashboard" class="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"><span class="grid h-6 w-6 place-items-center rounded-full bg-blue-100 text-xs font-extrabold text-blue-700">${esc((S.profile?.fullName || S.user.displayName || S.user.email || "U").trim().charAt(0).toUpperCase())}</span><span class="max-w-28 truncate">${esc(S.profile?.fullName || S.user.displayName || t("dashboard"))}</span></a><button data-action="logout" class="btn btn-ghost !min-h-10 !px-3.5 !py-2 text-sm">${t("logout")}</button>`
     : `<a class="btn btn-ghost !min-h-10 !px-3.5 !py-2" href="#/login">${t("login")}</a><a class="btn btn-primary !min-h-10 !px-4 !py-2" href="#/signup">${t("signup")}</a>`;
   const authMobile = S.user
-    ? `<a class="btn btn-ghost flex-1" href="#/dashboard">${t("dashboard")}</a><button id="lo-mobile" class="btn btn-primary flex-1">${t("logout")}</button>`
+    ? `<a class="btn btn-ghost flex-1" href="#/dashboard">${t("dashboard")}</a><button data-action="logout" class="btn btn-primary flex-1">${t("logout")}</button>`
     : `<a class="btn btn-ghost flex-1" href="#/login">${t("login")}</a><a class="btn btn-primary flex-1" href="#/signup">${t("signup")}</a>`;
   const lang = `<button id="lg" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50" aria-label="Switch language">${getLang() === "en" ? "বাং" : "EN"}</button>`;
 
@@ -78,8 +78,7 @@ export function shell(inner: string, route: string) {
 
 export function bindShell() {
   $("#lg")?.addEventListener("click", () => { setLang(getLang() === "en" ? "bn" : "en"); refresh(); });
-  $("#lo")?.addEventListener("click", () => logout());
-  $("#lo-mobile")?.addEventListener("click", () => logout());
+  document.querySelectorAll<HTMLButtonElement>('[data-action="logout"]').forEach((button) => button.addEventListener("click", () => logout()));
   const mn = $("#mn"), mm = $("#mm");
   mn?.addEventListener("click", () => {
     const open = mm.classList.toggle("hidden") === false;
