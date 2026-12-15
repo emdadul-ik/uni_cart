@@ -38,12 +38,14 @@ export async function unitaskPage() {
   const q = F.q.toLowerCase();
   const list = all.filter((k) => k.status !== "cancelled" && (!F.cat || k.category === F.cat) && (!q || (k.title + " " + (k.description || "")).toLowerCase().includes(q)));
   const opt = (v: string, l: string, c: string) => `<option value="${v}" ${v === c ? "selected" : ""}>${l}</option>`;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const post = S.user ? `<form id="pt" class="card grid h-fit gap-4 border-slate-200/70 !p-5 shadow-[0_18px_55px_rgba(15,23,42,.07)] sm:!p-6"><div><span class="section-kicker">CREATE A REQUEST</span><h2 class="mt-2 text-xl font-extrabold tracking-tight text-slate-950">${t("post_task")}</h2><p class="mt-1 text-xs leading-5 text-slate-500">Share the details so a suitable student can help.</p></div>
     <label class="grid gap-1 text-sm font-medium">${t("t_title")}<input id="tt" class="input" required maxlength="80"></label>
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<textarea id="td" class="input" rows="3" maxlength="500" required></textarea></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_cat")}<select id="tc" class="input">${TCATS.map((c, i) => opt(c, t("tc" + i), "")).join("")}</select></label>
-    <label class="grid gap-1 text-sm font-medium">${t("t_budget")}<input id="tb" type="number" min="20" class="input" required></label>
-    <label class="grid gap-1 text-sm font-medium">${t("t_deadline")}<input id="tl" type="date" class="input" required></label>
+    <label class="grid gap-1 text-sm font-medium">${t("t_budget")}<input id="tb" type="number" min="20" max="1000000" step="1" inputmode="numeric" class="input" required></label>
+    <label class="grid gap-1 text-sm font-medium">${t("t_deadline")}<input id="tl" type="date" min="${today}" class="input" required></label>
     <label class="grid gap-1 text-sm font-medium">${t("t_loc")}<input id="tp" class="input" required maxlength="80"></label>
     <p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary bg-task hover:bg-purple-800">${t("post_task")}</button></form>`
     : `<div class="card h-fit"><p>${t("login_first")}</p><a class="btn btn-primary mt-3" href="#/login">${t("login")}</a></div>`;
@@ -60,12 +62,30 @@ export async function unitaskPage() {
     $("#go")?.addEventListener("click", () => $("#pt")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     $<HTMLFormElement>("#pt")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const form = $<HTMLFormElement>("#pt");
+      const button = $<HTMLButtonElement>("#pt button[type='submit'], #pt button:not([type])");
+      const message = $("#msg");
+      const title = $<HTMLInputElement>("#tt").value.trim();
+      const description = $<HTMLTextAreaElement>("#td").value.trim();
+      const budget = Number($<HTMLInputElement>("#tb").value);
+      const deadline = $<HTMLInputElement>("#tl").value;
+      const location = $<HTMLInputElement>("#tp").value.trim();
+      if (!title || !description || !location || !deadline || !Number.isFinite(budget) || budget < 20 || budget > 1000000 || !Number.isInteger(budget) || deadline < today) {
+        message.textContent = tx("Please check all fields. Budget must be between ৳20 and ৳1,000,000, and the deadline cannot be in the past.", "সব তথ্য ঠিকভাবে দিন। বাজেট ২০ থেকে ১০,০০,০০০ টাকার মধ্যে হতে হবে এবং অতীতের তারিখ দেওয়া যাবে না।");
+        return;
+      }
+      if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+      message.textContent = "";
       try {
-        await addDoc(collection(db, "tasks"), { title: $<HTMLInputElement>("#tt").value.trim(), description: $<HTMLTextAreaElement>("#td").value.trim(), category: $<HTMLSelectElement>("#tc").value,
-          budget: +$<HTMLInputElement>("#tb").value, deadline: $<HTMLInputElement>("#tl").value, location: $<HTMLInputElement>("#tp").value.trim(), customerId: S.user!.uid,
-          customerName: S.profile?.fullName || "", providerId: null, status: "open", createdAt: serverTimestamp() });
+        await addDoc(collection(db, "tasks"), { title, description, category: $<HTMLSelectElement>("#tc").value,
+          budget, deadline, location, customerId: S.user!.uid, customerName: S.profile?.fullName || "",
+          providerId: null, status: "open", createdAt: serverTimestamp() });
         toast(t("saved")); reload();
-      } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
+      } catch (error) {
+        message.textContent = tx("Could not post this task. Please check your connection and try again.", "টাস্ক পোস্ট করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+        console.error("Could not create UniTask:", error);
+        if (button) { button.disabled = false; button.removeAttribute("aria-busy"); }
+      }
     });
   } };
 }
