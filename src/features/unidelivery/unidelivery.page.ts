@@ -188,8 +188,30 @@ export function unideliveryPage() {
       updateMapState();
     }).catch(() => { $("#mapnote").hidden = false; });
 
+    let bookingInProgress = false;
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
-      e.preventDefault(); const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim(), size = $<HTMLSelectElement>("#sz").value;
+      e.preventDefault();
+      if (bookingInProgress) return;
+      const form = $<HTMLFormElement>("#bk");
+      if (!form.reportValidity()) return;
+
+      const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim();
+      const size = $<HTMLSelectElement>("#sz").value;
+      const phoneDigits = (value: string) => value.replace(/\\D/g, "");
+      const validPhone = (value: string) => /^[0-9+() -]{6,30}$/.test(value) &&
+        phoneDigits(value).length >= 6 && phoneDigits(value).length <= 15;
+      if (!validPhone(v("sp")) || !validPhone(v("rp"))) {
+        $("#msg").textContent = getLang() === "en"
+          ? "Enter valid sender and receiver phone numbers (6–15 digits)."
+          : "প্রেরক ও প্রাপকের সঠিক ফোন নম্বর দিন (৬–১৫ সংখ্যা)।";
+        return;
+      }
+
+      $("#msg").textContent = "";
+      bookingInProgress = true;
+      const submitButton = $<HTMLButtonElement>('#bk button[type="submit"]');
+      submitButton.disabled = true;
+      submitButton.setAttribute("aria-busy", "true");
       const deliveryRef = doc(collection(db, "deliveries"));
       const trackingId = "UC-" + deliveryRef.id;
       try {
@@ -224,7 +246,18 @@ export function unideliveryPage() {
         });
         await batch.commit();
         toast(`${t("booked_ok")} ${trackingId}`); location.hash = "#/deliveries";
-      } catch (er) { $("#msg").textContent = (er as { code?: string }).code || "error"; }
+      } catch (er) {
+        console.error("Delivery booking failed:", er);
+        const code = (er as { code?: string })?.code || "";
+        $("#msg").textContent = code === "permission-denied"
+          ? (getLang() === "en" ? "You do not have permission to book a delivery." : "ডেলিভারি বুক করার অনুমতি আপনার নেই।")
+          : code === "unavailable" || code === "deadline-exceeded"
+            ? (getLang() === "en" ? "Network problem. Check your connection and try again." : "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+            : (getLang() === "en" ? "Booking failed. Please review the details and try again." : "বুকিং সম্পন্ন হয়নি। তথ্য যাচাই করে আবার চেষ্টা করুন।");
+        bookingInProgress = false;
+        submitButton.disabled = false;
+        submitButton.removeAttribute("aria-busy");
+      }
     });
   } };
 }
