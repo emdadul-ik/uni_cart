@@ -76,14 +76,16 @@ export function profilePage() {
     <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" value="${esc(p?.phone || "")}"></label>
     <label class="grid gap-1 text-sm font-medium">${getLang() === "en" ? "Profile photo (optional)" : "প্রোফাইল ছবি (ঐচ্ছিক)"}<input id="pph" type="file" accept="image/jpeg,image/png,image/webp" class="input"></label>
     <label class="grid gap-1 text-sm font-medium">${t("pref_lang")}<select id="lg2" class="input"><option value="en" ${getLang() === "en" ? "selected" : ""}>English</option><option value="bn" ${getLang() === "bn" ? "selected" : ""}>বাংলা</option></select></label>
-    <button class="btn btn-primary">${t("save")}</button></form></section>`,
+    <p id="pf-msg" role="alert" aria-live="polite" class="min-h-5 text-sm text-red-600"></p><button id="pf-save" class="btn btn-primary">${t("save")}</button></form></section>`,
   bind() {
     const photoInput = $<HTMLInputElement>("#pph");
+    const message = $("#pf-msg");
+    const saveButton = $<HTMLButtonElement>("#pf-save");
     photoInput.addEventListener("change", () => {
       const file = photoInput.files?.[0];
       if (!file) return;
       if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
-        toast(getLang() === "bn" ? "JPG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৩ MB)" : "Choose a JPG, PNG or WebP image under 3 MB");
+        message.textContent = getLang() === "bn" ? "JPG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৩ MB)" : "Choose a JPG, PNG or WebP image under 3 MB";
         photoInput.value = "";
         return;
       }
@@ -94,12 +96,23 @@ export function profilePage() {
         preview.classList.remove("hidden");
         $("#profile-fallback")?.classList.add("hidden");
       };
+      reader.onerror = () => { message.textContent = getLang() === "bn" ? "ছবিটি preview করা যায়নি। অন্য ছবি দিন।" : "Could not preview this image. Choose another file."; photoInput.value = ""; };
       reader.readAsDataURL(file);
     });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (saveButton.disabled) return;
+      const fullName = $<HTMLInputElement>("#fn").value.trim();
+      const phone = $<HTMLInputElement>("#ph").value.trim();
+      if (!fullName || fullName.length > 60 || phone.length > 30 || /[\\u0000-\\u001f]/.test(phone)) {
+        message.textContent = getLang() === "bn" ? "নাম অবশ্যই দিতে হবে (সর্বোচ্চ ৬০ অক্ষর); ফোন নম্বর সর্বোচ্চ ৩০ অক্ষর হতে পারবে।" : "Enter a name (up to 60 characters); phone must be 30 characters or fewer.";
+        return;
+      }
+      saveButton.disabled = true;
+      saveButton.textContent = getLang() === "bn" ? "সংরক্ষণ হচ্ছে..." : "Saving...";
+      message.textContent = "";
       try {
-        const data: Record<string, string> = { fullName: $<HTMLInputElement>("#fn").value.trim(), phone: $<HTMLInputElement>("#ph").value.trim(), preferredLanguage: $<HTMLSelectElement>("#lg2").value };
+        const data: Record<string, string> = { fullName, phone, preferredLanguage: $<HTMLSelectElement>("#lg2").value };
         const pic = $<HTMLInputElement>("#pph").files?.[0];
         if (pic) {
           if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) { toast("JPG, PNG or WebP, under 3 MB"); return; }
@@ -109,7 +122,9 @@ export function profilePage() {
         if (S.profile) Object.assign(S.profile, data);
         setLang(data.preferredLanguage as "en" | "bn"); toast(t("saved")); refresh();
       } catch (error) {
-        toast(error instanceof Error ? error.message : "error");
+        message.textContent = error instanceof Error ? error.message : "error";
+        saveButton.disabled = false;
+        saveButton.textContent = t("save");
       }
     });
   } };
