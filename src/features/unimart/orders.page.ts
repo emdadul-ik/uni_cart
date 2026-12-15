@@ -80,12 +80,14 @@ const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-co
     ${item.imageURL ? `<img src="${esc(item.imageURL)}" alt="${esc(item.name)}" loading="lazy" class="h-20 w-20 shrink-0 rounded-xl bg-slate-100 object-cover">` : `<div class="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-slate-100 text-2xl text-slate-400" aria-label="No product image">▧</div>`}
     <span class="min-w-0"><b class="block truncate text-sm text-ink">${esc(item.name)}</b><span class="mt-1 block text-xs text-slate-500">${tx("Quantity", "পরিমাণ")}: ${item.qty}</span></span>
   </a>
-  ${seller ? "" : `<div class="flex flex-wrap items-center gap-3 text-xs">${o.status === "delivered" ? item.reviewed
-    ? `<span class="font-semibold text-emerald-700">✓ ${tx("Reviewed", "রিভিউ দিয়েছেন")}</span>`
-    : `<button type="button" class="link" data-review-scroll="review-${esc(o.id)}-${esc(item.productId)}">${tx("Write review", "রিভিউ দিন")}</button>` : ""}
+  ${seller ? "" : `<div class="flex flex-wrap items-center gap-3 text-xs">${o.status === "delivered" ? item.reviewCheckFailed
+    ? `<span class="text-amber-700">${tx("Review status unavailable.", "রিভিউয়ের অবস্থা যাচাই করা যায়নি।")} <button type="button" class="font-bold underline" data-review-retry> ${tx("Retry", "আবার চেষ্টা")}</button></span>`
+    : item.reviewed
+      ? `<span class="font-semibold text-emerald-700">✓ ${tx("Reviewed", "রিভিউ দিয়েছেন")}</span>`
+      : `<button type="button" class="link" data-review-scroll="review-${esc(o.id)}-${esc(item.productId)}">${tx("Write review", "রিভিউ দিন")}</button>` : ""}
     <a class="text-red-600 underline" href="#/report?id=${encodeURIComponent(item.productId)}">${rt("report_btn")}</a></div>`}
   </div>
-  ${!seller && o.status === "delivered" && !item.reviewed ? `<form id="review-${esc(o.id)}-${esc(item.productId)}" class="mt-3 grid gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50/70 to-white p-4" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}">
+  ${!seller && o.status === "delivered" && !item.reviewed && !item.reviewCheckFailed ? `<form id="review-${esc(o.id)}-${esc(item.productId)}" class="mt-3 grid gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50/70 to-white p-4" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}">
     <b class="text-sm">${tx("Share your experience", "আপনার অভিজ্ঞতা জানান")}</b>
     <label class="grid gap-1 text-xs font-semibold">${tx("Rating", "রেটিং")}
       <select class="input" name="rating" required>${[5,4,3,2,1].map(n => `<option value="${n}">${"★".repeat(n)}${"☆".repeat(5-n)} (${n})</option>`).join("")}</select>
@@ -145,6 +147,8 @@ export async function ordersPage() {
         statusControl.disabled = false;
       }
     }));
+
+    document.querySelectorAll<HTMLElement>("[data-review-retry]").forEach((button) => button.addEventListener("click", () => reload()));
 
     document.querySelectorAll<HTMLElement>("[data-review-scroll]").forEach((button) => button.addEventListener("click", () => {
       const target = document.getElementById(button.dataset.reviewScroll || "");
