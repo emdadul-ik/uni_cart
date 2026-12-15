@@ -62,7 +62,7 @@ const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-co
   </a>
   ${seller ? "" : `<div class="flex flex-wrap items-center gap-3 text-xs">${o.status === "delivered" ? item.reviewed
     ? `<span class="font-semibold text-emerald-700">✓ ${tx("Reviewed", "রিভিউ দিয়েছেন")}</span>`
-    : `<a class="link" href="#review-${esc(o.id)}-${esc(item.productId)}">${tx("Write review", "রিভিউ দিন")}</a>` : ""}
+    : `<button type="button" class="link" data-review-scroll="review-${esc(o.id)}-${esc(item.productId)}">${tx("Write review", "রিভিউ দিন")}</button>` : ""}
     <a class="text-red-600 underline" href="#/report?id=${encodeURIComponent(item.productId)}">${rt("report_btn")}</a></div>`}
   </div>
   ${!seller && o.status === "delivered" && !item.reviewed ? `<form id="review-${esc(o.id)}-${esc(item.productId)}" class="mt-2 grid gap-2 rounded-xl bg-slate-50 p-3" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}">
@@ -102,6 +102,11 @@ export async function ordersPage() {
       if (!statusControl) return;
       const v = statusControl.value;
       try { await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch { toast("error"); }
+    }));
+
+    document.querySelectorAll<HTMLElement>("[data-review-scroll]").forEach((button) => button.addEventListener("click", () => {
+      const target = document.getElementById(button.dataset.reviewScroll || "");
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
     }));
 
     document.querySelectorAll<HTMLFormElement>("[data-review-form]").forEach((form) => form.addEventListener("submit", async (event) => {
