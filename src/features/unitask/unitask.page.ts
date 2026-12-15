@@ -107,7 +107,7 @@ export async function taskPage(id: string) {
   else if (k.status === "open") {
     if (!hasRole("task_provider")) act = `<p class="mb-3">${t("provider_only")}</p><button id="bp" class="btn btn-primary">${t("become_provider")}</button>`;
     else if (applied) act = `<p class="font-semibold text-deliver">${t("applied")}</p>`;
-    else act = `<form id="ap" class="grid gap-3"><label class="grid gap-1 text-sm font-medium">${t("apply_msg")}<textarea id="am" class="input" rows="3" required maxlength="300"></textarea></label><button class="btn btn-primary">${t("apply_task")}</button></form>`;
+    else act = `<form id="ap" class="grid gap-3"><label class="grid gap-1 text-sm font-medium">${t("apply_msg")}<textarea id="am" class="input" rows="3" required maxlength="300"></textarea></label><p id="ap-msg" role="alert" aria-live="polite" class="text-sm text-rose-600"></p><button type="submit" class="btn btn-primary">${t("apply_task")}</button></form>`;
   }
   return { html: `${banner("UniTask", t("ut_sub"), "bg-task")}<section class="mx-auto max-w-4xl px-5 py-10 sm:px-8"><div class="card overflow-hidden !p-0 shadow-[0_18px_55px_rgba(15,23,42,.07)]"><div class="border-b border-slate-100 bg-gradient-to-r from-violet-50 to-white p-6 sm:p-8"><div class="flex flex-wrap items-center justify-between gap-3">${tbadge(k.status)}<span class="rounded-2xl bg-white px-4 py-2 text-2xl font-extrabold text-slate-950 shadow-sm">${money(k.budget)}</span></div>
     <h2 class="mt-5 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">${esc(k.title)}</h2><p class="mt-2 text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")} · ${t("due")} ${esc(k.deadline || "")}</p>${steps(k.status)}</div><div class="p-6 sm:p-8">
@@ -155,9 +155,25 @@ export async function taskPage(id: string) {
     $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("task_provider"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } });
     $<HTMLFormElement>("#ap")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), { taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid, providerName: S.profile?.fullName || "", message: $<HTMLTextAreaElement>("#am").value.trim(), status: "pending", createdAt: serverTimestamp() });
-      notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`, "taskApplication", `${id}_${S.user!.uid}`, "pending"); toast(t("applied")); reload();
-    });
+      const form = $<HTMLFormElement>("#ap");
+      const button = form.querySelector<HTMLButtonElement>("button[type='submit']");
+      const message = $<HTMLTextAreaElement>("#am").value.trim();
+      const feedback = $("#ap-msg");
+      if (!message) { feedback.textContent = tx("Please add a short message with your application.", "আবেদনের সঙ্গে সংক্ষিপ্ত একটি বার্তা লিখুন।"); return; }
+      if (button) button.disabled = true;
+      try {
+        await setDoc(doc(db, "taskApplications", \`\${id}_\${S.user!.uid}\`), {
+          taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid,
+          providerName: S.profile?.fullName || "", message, status: "pending", createdAt: serverTimestamp()
+        });
+        notify(k.customerId, \`New application for "\${k.title}".\`, \`"\${k.title}" কাজে নতুন আবেদন এসেছে।\`, "taskApplication", \`\${id}_\${S.user!.uid}\`, "pending");
+        toast(t("applied")); reload();
+      } catch (error) {
+        console.error("Could not submit UniTask application:", error);
+        feedback.textContent = tx("Your application could not be sent. Please try again.", "আপনার আবেদন পাঠানো যায়নি। আবার চেষ্টা করুন।");
+        if (button) button.disabled = false;
+      }
+    });;
   } };
 }
 export async function myTasksPage() {
