@@ -15,14 +15,35 @@ const TASK_STATUSES = ["open", "assigned", "in_progress", "completed", "cancelle
 type Row = { id: string; [k: string]: any };
 let tab = "over";
 
-const load = async (c: string): Promise<Row[]> => (await getDocs(collection(db, c)).catch(() => null))?.docs.map((d) => ({ id: d.id, ...d.data() })) ?? [];
+const load = async (c: string): Promise<Row[]> => {
+  try {
+    const snapshot = await getDocs(collection(db, c));
+    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    console.error(`Admin could not load ${c}:`, error);
+    throw error;
+  }
+};
 const select = (id: string, list: string[], cur: string, prefix: string) => `<select class="input !w-auto" data-sel="${esc(id)}">${list.map((s) => `<option value="${s}" ${s === cur ? "selected" : ""}>${t(prefix + s)}</option>`).join("")}</select>`;
 const btn = (act: string, id: string, label: string, cls = "btn-ghost") => `<button class="btn ${cls} !px-3 !py-1.5 text-sm" data-act="${act}" data-id="${esc(id)}">${label}</button>`;
 const row = (left: string, right: string) => `<div class="card flex flex-wrap items-center justify-between gap-3 !p-3"><div class="min-w-0">${left}</div><div class="flex flex-wrap items-center gap-2">${right}</div></div>`;
 
 export async function adminPage() {
   if (!hasRole("admin")) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p>${t("not_admin")}</p></section>` };
-  const [users, products, orders, tasks, deliveries, reports, roleRequests, legacyReviews] = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports", "roleRequests", "legacyRoleReviews"].map(load));
+  let datasets: Row[][];
+  try {
+    datasets = await Promise.all(["users", "products", "orders", "tasks", "deliveries", "reports", "roleRequests", "legacyRoleReviews"].map(load));
+  } catch (error) {
+    const code = (error as { code?: string })?.code || "";
+    const message = code === "permission-denied"
+      ? L("Your administrator session cannot access all management data. Sign in again or contact the project owner.", "আপনার অ্যাডমিন সেশন সব ব্যবস্থাপনা তথ্য দেখতে পারছে না। আবার লগইন করুন অথবা প্রজেক্ট মালিকের সঙ্গে যোগাযোগ করুন।")
+      : L("Management data could not be loaded. Check your connection and try again.", "ব্যবস্থাপনার তথ্য লোড করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+    return {
+      html: `${banner(t("admin"), L("Management workspace", "ব্যবস্থাপনা"), "bg-navy")}<section class="mx-auto max-w-2xl px-4 py-12"><div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900" role="alert"><h2 class="font-extrabold">${L("Dashboard unavailable", "ড্যাশবোর্ড পাওয়া যাচ্ছে না")}</h2><p class="mt-2 text-sm leading-6">${message}</p><button type="button" id="admin-retry" class="btn btn-primary mt-5">${L("Try again", "আবার চেষ্টা করুন")}</button></div></section>`,
+      bind() { $("#admin-retry")?.addEventListener("click", () => reload()); }
+    };
+  }
+  const [users, products, orders, tasks, deliveries, reports, roleRequests, legacyReviews] = datasets;
   const tabs: [string, string][] = [["over", "a_over"], ["users", "a_users"], ["products", "a_products"], ["orders", "a_orders"], ["tasks", "a_tasks"], ["deliv", "a_deliv"], ["reports", "a_reports"], ["roles", "a_roles"], ["legacy", "a_legacy_roles"]];
   const card = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
   let body = "";
@@ -57,7 +78,9 @@ export async function adminPage() {
     document.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab!; reload(); }));
 
     $("#adm").addEventListener("click", async (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]"); if (!b) return;
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-act]"); if (!b || b.disabled) return;
+      b.disabled = true;
+      b.setAttribute("aria-busy", "true");
       const id = b.dataset.id!, act = b.dataset.act!;
       const val = () => {
         const control = Array.from(document.querySelectorAll<HTMLSelectElement>("[data-sel]")).find((item) => item.dataset.sel === id);
@@ -120,7 +143,20 @@ export async function adminPage() {
           await adminReportAction(act, id, reports as unknown as Report[], noteInput?.value.trim() || "");
         }
         toast(t("saved")); reload();
-      } catch { toast("error"); }
+      } catch (error) {
+        console.error("Admin action failed:", { action: act, id, error });
+        const code = (error as { code?: string })?.code || "";
+        toast(code === "permission-denied"
+          ? L("Permission denied. Your admin access may have changed.", "অনুমতি নেই। আপনার অ্যাডমিন অ্যাক্সেস পরিবর্তিত হয়ে থাকতে পারে।")
+          : code === "unavailable" || code === "deadline-exceeded"
+            ? L("Network problem. Check your connection and retry.", "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+            : code === "failed-precondition"
+              ? L("This action is no longer valid for the current record. Refresh and review it.", "বর্তমান রেকর্ডে এই কাজটি আর বৈধ নয়। রিফ্রেশ করে আবার যাচাই করুন।")
+              : L("The action could not be completed. Please try again.", "কাজটি সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।"));
+      } finally {
+        b.disabled = false;
+        b.removeAttribute("aria-busy");
+      }
     });
   } };
 }
