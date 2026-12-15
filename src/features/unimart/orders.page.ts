@@ -65,7 +65,7 @@ const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-co
     : `<a class="link" href="#review-${esc(o.id)}-${esc(item.productId)}">${tx("Write review", "রিভিউ দিন")}</a>` : ""}
     <a class="text-red-600 underline" href="#/report?id=${encodeURIComponent(item.productId)}">${rt("report_btn")}</a></div>`}
   </div>
-  ${!seller && o.status === "delivered" && !item.reviewed ? `<form class="mt-2 grid gap-2 rounded-xl bg-slate-50 p-3" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}" data-seller="${esc((o as O & { sellerId?: string }).sellerId || "")}">
+  ${!seller && o.status === "delivered" && !item.reviewed ? `<form id="review-${esc(o.id)}-${esc(item.productId)}" class="mt-2 grid gap-2 rounded-xl bg-slate-50 p-3" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}">
     <b class="text-sm">${tx("Share your experience", "আপনার অভিজ্ঞতা জানান")}</b>
     <label class="grid gap-1 text-xs font-semibold">${tx("Rating", "রেটিং")}
       <select class="input" name="rating" required>${[5,4,3,2,1].map(n => `<option value="${n}">${"★".repeat(n)}${"☆".repeat(5-n)} (${n})</option>`).join("")}</select>
