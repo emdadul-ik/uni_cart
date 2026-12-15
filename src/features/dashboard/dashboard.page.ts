@@ -67,33 +67,55 @@ export async function dashboardPage() {
     <h2 class="mt-8 text-xl font-bold">${t("quick")}</h2><div class="mt-3 grid gap-3 sm:grid-cols-3">${links.map(([r, k2]) => `<a class="card font-semibold hover:shadow-md" href="#/${r}">${t(k2)} →</a>`).join("")}</div></section>`,
   bind() {
     $("#verify-resend")?.addEventListener("click", async () => {
+      const button = $("#verify-resend") as HTMLButtonElement;
+      if (button.disabled) return;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
       try {
         const verified = await resendVerificationEmail();
         toast(verified ? t("verify_email_verified") : t("verify_email_sent"));
-      } catch {
-        toast("error");
+      } catch (error) {
+        console.error("Could not resend email verification:", error);
+        toast(getLang() === "bn" ? "যাচাইকরণ ইমেইল পাঠানো যায়নি। আবার চেষ্টা করুন।" : "Could not send the verification email. Please try again.");
+      } finally {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
       }
     });
     document.querySelectorAll<HTMLButtonElement>("[data-role-request]").forEach((button) => button.addEventListener("click", async () => {
       const role = button.dataset.roleRequest;
-      if (!role) return;
+      if (!role || button.disabled) return;
       button.disabled = true;
+      button.setAttribute("aria-busy", "true");
       try {
         const status = await addRole(role);
         toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status));
         refresh();
       } catch (error) {
-        toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : error instanceof Error ? error.message : "error");
+        console.error("Could not submit role request:", error);
+        toast(error instanceof Error && error.message === "email_verification_required"
+          ? t("verify_email_required")
+          : getLang() === "bn" ? "রোলের অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।" : "Could not submit the role request. Please try again.");
+      } finally {
         button.disabled = false;
+        button.removeAttribute("aria-busy");
       }
     }));
     $("#verify-check")?.addEventListener("click", async () => {
+      const button = $("#verify-check") as HTMLButtonElement;
+      if (button.disabled) return;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
       try {
         const verified = await checkEmailVerified();
         toast(verified ? t("verify_email_verified") : t("verify_email_required"));
         if (verified) refresh();
-      } catch {
-        toast("error");
+      } catch (error) {
+        console.error("Could not check email verification:", error);
+        toast(getLang() === "bn" ? "ইমেইল যাচাইয়ের অবস্থা দেখা যায়নি। আবার চেষ্টা করুন।" : "Could not check email verification. Please try again.");
+      } finally {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
       }
     });
   } };
