@@ -1,18 +1,21 @@
 import { shell, bindShell } from "./ui";
 import { S, hasRole } from "./state";
 import { t } from "./i18n";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "./firebase";
 
 type Page = { html: string; bind?: () => void };
 let lastHash = "";
 let notificationWatchUid: string | null = null;
 let notificationWatchToken = 0;
+let stopNotificationWatch: (() => void) | null = null;
 
 function watchUnreadNotifications(uid: string | null) {
   if (notificationWatchUid === uid) return;
   notificationWatchUid = uid;
-  const token = ++notificationWatchToken;
+  notificationWatchToken++;
+  stopNotificationWatch?.();
+  stopNotificationWatch = null;
   if (!uid) {
     document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
       el.textContent = "";
@@ -20,11 +23,12 @@ function watchUnreadNotifications(uid: string | null) {
     });
     return;
   }
-  // Keep the header badge in sync without changing notification read state.
-  const loadCount = async () => {
-    try {
-      const snapshot = await getDocs(query(collection(db, "notifications"), where("userId", "==", uid)));
-      if (token !== notificationWatchToken || notificationWatchUid !== uid) return;
+
+  // Live unread count; the listener is replaced whenever the signed-in user changes.
+  stopNotificationWatch = onSnapshot(
+    query(collection(db, "notifications"), where("userId", "==", uid)),
+    (snapshot) => {
+      if (notificationWatchUid !== uid) return;
       const unread = snapshot.docs.reduce((total, item) => total + (item.data().read === true ? 0 : 1), 0);
       document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
         el.textContent = unread > 99 ? "99+" : String(unread);
@@ -32,11 +36,9 @@ function watchUnreadNotifications(uid: string | null) {
         el.classList.toggle("inline-grid", unread > 0);
         el.setAttribute("aria-label", `${unread} unread notifications`);
       });
-    } catch (error) {
-      console.error("Could not update notification badge:", error);
-    }
-  };
-  void loadCount();
+    },
+    (error) => console.error("Could not update notification badge:", error)
+  );
 }
 
 const PRIVATE = ["dashboard", "profile", "orders", "mytasks", "deliveries", "notifications", "settings", "admin", "seller", "report"];
