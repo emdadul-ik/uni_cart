@@ -426,6 +426,99 @@ test("trusted event triggers notify task, delivery, review, report and role-requ
   assert.equal((await db.collection("legacyRoleReviews").doc(partnerUid + "_delivery_partner").get()).get("status"), "revoked");
 });
 
+test("seller product removal deletes unused products and atomically archives order history", async () => {
+  const sellerUid = unique("seller_remove");
+  const sellerToken = await createUser(sellerUid, ["customer", "seller"]);
+  const otherSellerUid = unique("other_seller");
+  const otherSellerToken = await createUser(otherSellerUid, ["customer", "seller"]);
+  const buyerUid = unique("buyer_remove");
+  await createUser(buyerUid);
+
+  const removableId = unique("seller_removable");
+  const removablePath = "products/" + sellerUid + "/removable.jpg";
+  await bucket.file(removablePath).save(Buffer.from("seller image fixture"), {
+    metadata: { contentType: "image/jpeg" }
+  });
+  const removableURL = "https://firebasestorage.googleapis.com/v0/b/" + projectId + ".appspot.com/o/" + encodeURIComponent(removablePath) + "?alt=media&token=unused";
+  await db.collection("products").doc(removableId).set({
+    name: "Unused product",
+    price: 30,
+    category: "Groceries",
+    condition: "new",
+    description: "No order history",
+    imageURL: removableURL,
+    sellerId: sellerUid,
+    sellerName: sellerUid,
+    stockQty: 2,
+    available: true,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  const removed = assertCallableSuccess(await callFunction("deleteSellerProduct", sellerToken, { productId: removableId }));
+  assert.equal(removed.deleted, true);
+  assert.equal(removed.archived, false);
+  assert.equal(removed.imageDeleted, true);
+  assert.equal((await db.collection("products").doc(removableId).get()).exists, false);
+  assert.equal((await bucket.file(removablePath).exists())[0], false);
+
+  const historicalId = unique("seller_historical");
+  const historicalPath = "products/" + sellerUid + "/historical.jpg";
+  await bucket.file(historicalPath).save(Buffer.from("historical seller image"), {
+    metadata: { contentType: "image/jpeg" }
+  });
+  const historicalURL = "https://firebasestorage.googleapis.com/v0/b/" + projectId + ".appspot.com/o/" + encodeURIComponent(historicalPath) + "?alt=media&token=unused";
+  await db.collection("products").doc(historicalId).set({
+    name: "Historical seller product",
+    price: 45,
+    category: "Groceries",
+    condition: "new",
+    description: "Keep its order photo",
+    imageURL: historicalURL,
+    sellerId: sellerUid,
+    sellerName: sellerUid,
+    stockQty: 4,
+    available: true,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  const orderId = unique("seller_history_order");
+  await db.collection("orders").doc(orderId).set({
+    customerId: buyerUid,
+    customerName: buyerUid,
+    sellerId: sellerUid,
+    items: [{ productId: historicalId, name: "Historical seller product", price: 45, qty: 1, imageURL: historicalURL }],
+    totalAmount: 45,
+    deliveryAddress: "City University",
+    phone: "01700000000",
+    status: "placed",
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  const archived = assertCallableSuccess(await callFunction("deleteSellerProduct", sellerToken, { productId: historicalId }));
+  assert.equal(archived.deleted, false);
+  assert.equal(archived.archived, true);
+  assert.equal(archived.imageDeleted, false);
+  const product = await db.collection("products").doc(historicalId).get();
+  assert.equal(product.exists, true);
+  assert.equal(product.get("archived"), true);
+  assert.equal(product.get("stockQty"), 0);
+  assert.equal(product.get("available"), false);
+  assert.equal(product.get("imageURL"), historicalURL);
+  assert.equal((await bucket.file(historicalPath).exists())[0], true);
+
+  assertCallableError(await callFunction("deleteSellerProduct", otherSellerToken, { productId: historicalId }), "PERMISSION_DENIED");
+
+  await db.collection("orders").doc(orderId).update({ status: "cancelled" });
+  const cancelled = await waitFor(async () => {
+    const snapshot = await db.collection("orders").doc(orderId).get();
+    return snapshot.get("stockRestoreStatus") === "archived_product" ? snapshot : null;
+  }, "seller archived product cancellation handling");
+  assert.equal(cancelled.get("stockRestoreStatus"), "archived_product");
+  const stillArchived = await db.collection("products").doc(historicalId).get();
+  assert.equal(stillArchived.get("archived"), true);
+  assert.equal(stillArchived.get("stockQty"), 0);
+  assert.equal(stillArchived.get("available"), false);
+});
+
 test("admin product removal deletes the Storage image and user deletion anonymizes related records", async () => {
   const adminUid = unique("admin");
   const adminToken = await createUser(adminUid, ["admin"]);
