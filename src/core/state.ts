@@ -2,7 +2,7 @@ import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db, functions } from "./firebase";
 import { httpsCallable } from "firebase/functions";
-export type Profile = { suspended?: boolean; uid: string; fullName: string; email: string; phone: string; photoURL: string; roles: string[]; preferredLanguage: string };
+export type Profile = { suspended?: boolean; uid: string; fullName: string; email: string; phone: string; photoURL: string; roles: string[]; roleInterests?: string[]; preferredLanguage: string };
 
 export const S: { user: User | null; profile: Profile | null; ready: boolean } = { user: null, profile: null, ready: false };
 let onChange: () => void = () => {};
