@@ -769,6 +769,25 @@ export const adminDeleteProduct = onCall(
 
     const sellerId = product.get("sellerId");
     const imageUrl = product.get("imageURL");
+
+    if (typeof sellerId === "string") {
+      const sellerOrders = await db.collection("orders").where("sellerId", "==", sellerId).get();
+      const hasOrderHistory = sellerOrders.docs.some((order) => {
+        const items = order.get("items");
+        return Array.isArray(items) && items.some((item) =>
+          item && typeof item === "object" && (item as { productId?: unknown }).productId === productId
+        );
+      });
+      if (hasOrderHistory) {
+        await productRef.update({
+          stockQty: 0,
+          available: false,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        return { deleted: true, imageDeleted: false, archived: true };
+      }
+    }
+
     let imageDeleted = false;
 
     if (typeof sellerId === "string" && typeof imageUrl === "string" &&
