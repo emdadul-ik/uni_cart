@@ -44,7 +44,7 @@ export async function allProducts(): Promise<Product[]> {
   return list;
 }
 export const img = (p: { imageURL?: string; name: string }, c = "aspect-[4/3] w-full rounded-xl object-cover") =>
-  p.imageURL ? `<img src="${esc(p.imageURL)}" alt="${esc(p.name)}" class="${c}" loading="lazy">` : `<div class="${c} bg-slate-100"></div>`;
+  p.imageURL ? `<img src="${esc(p.imageURL)}" alt="${esc(p.name)}" class="${c}" loading="lazy" decoding="async">` : `<div role="img" aria-label="${esc(p.name)}" class="${c} grid place-items-center overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 text-blue-300"><svg viewBox="0 0 64 64" class="h-16 w-16 opacity-70" fill="none" aria-hidden="true"><rect x="10" y="13" width="44" height="38" rx="7" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="26" r="4" fill="currentColor"/><path d="m14 45 13-12 8 7 7-6 9 11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mt-1 text-[10px] font-bold tracking-wide text-blue-400">${t("image_coming_soon")}</span></div>`;
 
 const F = { q: "", cat: "", min: "", max: "", sort: "new" };
 const banner = (sub: string) => `<section class="bg-mart text-white"><div class="mx-auto max-w-6xl px-4 py-10"><h1 class="text-3xl font-extrabold">UniMart</h1><p class="mt-2 max-w-2xl text-blue-100">${sub}</p></div></section>`;
@@ -53,13 +53,13 @@ const hasVerifiedStock = (p: Product) => Number.isInteger(p.stockQty) && (p.stoc
 const canPurchase = (p: Product) => hasVerifiedStock(p) && (p.stockQty as number) > 0 && p.available === true;
 const productAvailabilityLabel = (p: Product) => !hasVerifiedStock(p) ? t("stock_unverified") : t(canPurchase(p) ? "in_stock" : "out_stock");
 
-const card = (p: Product) => `<article class="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_8px_28px_rgba(15,23,42,.035)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(15,23,42,.10)] sm:p-4">
+const card = (p: Product) => `<article class="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-[1.35rem] border border-slate-200/80 bg-white p-2.5 shadow-[0_5px_24px_rgba(15,23,42,.035)] transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-[0_20px_44px_rgba(15,23,42,.11)] sm:p-3.5">
   <a href="#/product?id=${encodeURIComponent(p.id)}" class="relative block overflow-hidden rounded-xl bg-slate-50">${img(p, "aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.04]")}
-    <span class="absolute left-2 top-2 rounded-full border border-white/70 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-slate-700 shadow-sm">${catLabel(p.category)}</span>
+    <span class="absolute left-2 top-2 max-w-[75%] truncate rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[10px] font-extrabold text-slate-700 shadow-sm backdrop-blur">${catLabel(p.category)}</span><span class="absolute bottom-2 right-2 rounded-full px-2.5 py-1 text-[10px] font-extrabold shadow-sm backdrop-blur ${canPurchase(p) ? "bg-emerald-600/95 text-white" : "bg-amber-100/95 text-amber-900"}">${productAvailabilityLabel(p)}</span>
   </a>
   <div class="flex flex-1 flex-col px-1 pb-1 pt-3">
-    <div class="flex items-center justify-between gap-2 text-[11px] font-semibold"><span class="truncate text-slate-400">${t("sold_by")} ${esc(p.sellerName || "")}</span><span class="shrink-0 ${canPurchase(p) ? "text-emerald-600" : "text-amber-700"}">${productAvailabilityLabel(p)}</span></div>
-    <a href="#/product?id=${encodeURIComponent(p.id)}" class="mt-2 line-clamp-2 min-h-10 text-sm font-bold leading-5 text-slate-900 transition group-hover:text-blue-700">${esc(p.name)}</a>
+    <div class="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-400"><svg viewBox="0 0 20 20" class="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true"><path d="M10 10a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 10 10Zm-6 6.2c0-2.55 2.69-4.2 6-4.2s6 1.65 6 4.2v.3H4v-.3Z"/></svg><span class="truncate">${t("sold_by")} ${esc(p.sellerName || t("campus_seller"))}</span></div>
+    <a href="#/product?id=${encodeURIComponent(p.id)}" class="mt-2 line-clamp-2 min-h-10 text-[13px] font-extrabold leading-5 text-slate-900 transition group-hover:text-blue-700 sm:text-sm">${esc(p.name)}</a>
     ${p.category === CATS[6] ? `<div class="mt-1 text-xs text-slate-500">${t("cond")}: ${t("cn_" + (p.condition || "good"))}</div>` : ""}
     <div class="mt-auto flex items-end justify-between gap-2 pt-4"><span class="text-lg font-extrabold tracking-tight text-slate-950">${money(p.price)}</span><a href="#/product?id=${encodeURIComponent(p.id)}" class="text-xs font-bold text-blue-700 hover:text-blue-900">${t("details")} →</a></div>
     <button data-add="${esc(p.id)}" class="btn btn-primary mt-3 w-full !min-h-10 !py-2 text-xs" ${canPurchase(p) ? "" : "disabled"}>${t("add_cart")}</button>
@@ -91,16 +91,16 @@ export async function unimartPage() {
     ...CATS.map((category, i) => `<button type="button" data-category="${esc(category)}" aria-pressed="${F.cat === category}" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${F.cat === category ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("c" + i)}</button>`)].join("");
   const hasFilters = !!(F.q || F.cat || F.min || F.max);
   return { html: `
-    <section class="relative overflow-hidden bg-gradient-to-br from-[#10254c] via-[#173d78] to-[#2563eb] text-white">
-      <div class="absolute -right-20 -top-28 h-80 w-80 rounded-full bg-blue-300/15 blur-3xl"></div>
-      <div class="relative mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
-        <div class="text-xs font-extrabold uppercase tracking-[.2em] text-blue-200">UNICART MARKETPLACE</div>
-        <div class="mt-3 grid gap-6 md:grid-cols-[1fr_auto] md:items-end"><div><h1 class="text-4xl font-extrabold tracking-tight sm:text-5xl">UniMart<span class="text-blue-300">.</span></h1><p class="mt-3 max-w-2xl text-sm leading-7 text-blue-100 sm:text-base">${t("um_sub")}</p></div>
-        <div class="rounded-2xl border border-white/15 bg-white/10 px-5 py-4 backdrop-blur"><div class="text-2xl font-extrabold">${all.length}</div><div class="mt-1 text-xs font-semibold text-blue-100">Listed products</div></div></div>
-      </div>
-    </section>
+    <section class="relative isolate overflow-hidden bg-gradient-to-br from-[#0b1d3b] via-[#143b73] to-[#2563eb] text-white">
+      <div class="absolute inset-0 -z-10 opacity-20" style="background-image:radial-gradient(circle at 1px 1px,#fff 1px,transparent 0);background-size:28px 28px"></div><div class="absolute -right-24 -top-32 -z-10 h-96 w-96 rounded-full bg-cyan-300/20 blur-3xl"></div><div class="absolute -bottom-40 left-1/3 -z-10 h-80 w-80 rounded-full bg-indigo-300/20 blur-3xl"></div>
+      <div class="mx-auto grid max-w-7xl gap-8 px-5 py-11 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-center">
+        <div class="max-w-3xl"><div class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[.18em] text-blue-100 backdrop-blur"><span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span>${t("marketplace_label")}</div>
+          <h1 class="mt-4 text-4xl font-black leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">UniMart<span class="text-cyan-300">.</span><span class="mt-2 block text-2xl font-extrabold leading-tight text-white sm:text-3xl">${t("um_products_title")}</span></h1><p class="mt-4 max-w-2xl text-sm leading-7 text-blue-100 sm:text-base">${t("um_sub")}</p>
+          <div class="mt-6 flex flex-wrap gap-2.5 text-xs font-bold text-white/90"><span class="rounded-full border border-white/15 bg-white/10 px-3 py-2">✓ ${t("campus_focused")}</span><span class="rounded-full border border-white/15 bg-white/10 px-3 py-2">✓ ${t("easy_discovery")}</span><span class="rounded-full border border-white/15 bg-white/10 px-3 py-2">✓ ${t("student_marketplace")}</span></div></div>
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-1"><div class="rounded-3xl border border-white/15 bg-white/10 p-5 shadow-2xl shadow-blue-950/20 backdrop-blur-xl sm:p-6"><div class="flex items-center justify-between"><span class="text-xs font-bold text-blue-100">${t("listed_products")}</span><span class="grid h-10 w-10 place-items-center rounded-2xl bg-white/10 text-xl" aria-hidden="true">▦</span></div><div class="mt-3 text-4xl font-black tracking-tight tabular-nums">${all.length}</div><p class="mt-1 text-xs text-blue-100">${t("products_in_market")}</p></div><a href="#product-results" class="group rounded-3xl border border-cyan-200/25 bg-cyan-300/10 p-5 transition hover:bg-cyan-300/15 sm:p-6"><span class="flex items-center justify-between text-xs font-bold text-cyan-100">${t("start_exploring")}<span class="transition group-hover:translate-x-1" aria-hidden="true">↗</span></span><span class="mt-4 block text-2xl font-extrabold">${t("shop_now")}</span><span class="mt-1 block text-xs text-blue-100">${t("find_everyday")}</span></a></div>
+      </div></section>
     <section class="mx-auto max-w-7xl px-5 py-8 sm:px-8">
-      <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(15,23,42,.045)] sm:p-5">
+      <div class="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_12px_40px_rgba(15,23,42,.055)] sm:p-5 lg:p-6"><div class="mb-4 flex flex-wrap items-center justify-between gap-2"><div><p class="text-[10px] font-black uppercase tracking-[.18em] text-blue-700">${t("refine_search")}</p><h2 class="mt-1 text-lg font-extrabold text-slate-950">${t("find_right_product")}</h2></div><span class="rounded-full bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-500">${t("smart_filters")}</span></div>
         <form id="flt" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.6fr)_minmax(150px,1fr)_minmax(110px,.7fr)_minmax(110px,.7fr)_minmax(160px,1fr)_auto]">
           <label class="relative block"><span class="sr-only">${t("search")}</span><svg viewBox="0 0 24 24" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="q" class="input pl-10" type="search" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}"></label>
           <label><span class="sr-only">${t("p_cat")}</span><select id="cat" class="input" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${CATS.map((category, i) => opt(category, t("c" + i), F.cat)).join("")}</select></label>
@@ -109,12 +109,12 @@ export async function unimartPage() {
           <label><span class="sr-only">Sort products</span><select id="sort" class="input" aria-label="Sort products">${opt("new", t("s_new"), F.sort)}${opt("low", t("s_low"), F.sort)}${opt("high", t("s_high"), F.sort)}</select></label>
           <button class="btn btn-primary">${t("apply")}</button>
         </form>
-        <div class="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Product categories">${categories}</div>
+        <div class="mt-5 border-t border-slate-100 pt-4"><div class="mb-3 text-xs font-extrabold text-slate-600">${t("browse_categories")}</div><div class="flex gap-2 overflow-x-auto pb-1" aria-label="${t("browse_categories")}">${categories}</div></div>
       </div>
       <div class="mt-8 flex flex-wrap items-end justify-between gap-3"><div><div class="text-xs font-extrabold uppercase tracking-[.16em] text-blue-700">${t("um_discover")}</div><h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">${t("um_products_title")}</h2><p class="mt-1 text-sm text-slate-500">${list.length} ${t("um_found")}</p></div>
         ${hasFilters ? `<button id="clear-filters" class="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-blue-700">${t("um_clear_filters")}</button>` : ""}
       </div>
-      <div id="product-results" aria-live="polite" class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">${t("um_try_filters")}</p></div>`}</div>
+      <div id="product-results" aria-live="polite" class="mt-5 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">${t("um_try_filters")}</p></div>`}</div>
     </section>`,
   bind() {
     const apply = () => {
