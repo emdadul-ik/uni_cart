@@ -174,9 +174,9 @@ export function profilePage() {
       if (saveButton.disabled) return;
       const fullName = $<HTMLInputElement>("#fn").value.trim();
       const phone = $<HTMLInputElement>("#ph").value.trim();
-      const phoneDigits = phone.replace(/\\D/g, "");
+      const phoneDigits = phone.replace(/\D/g, "");
       const validPhone = !phone || (/^[0-9+() -]{6,30}$/.test(phone) && phoneDigits.length >= 6 && phoneDigits.length <= 15);
-      if (!fullName || fullName.length > 60 || !validPhone || /[\\u0000-\\u001f]/.test(phone)) {
+      if (!fullName || fullName.length > 60 || !validPhone || /[\u0000-\u001f]/.test(phone)) {
         message.textContent = getLang() === "bn"
           ? "নাম অবশ্যই দিতে হবে (সর্বোচ্চ ৬০ অক্ষর); ফোন নম্বর দিলে ৬–১৫টি সংখ্যা দিন।"
           : "Enter a name (up to 60 characters); if adding a phone, use 6–15 digits.";
@@ -233,8 +233,8 @@ const notificationTarget = (n: N) => {
     case "taskApplication": return "#/mytasks";
     case "delivery": return "#/deliveries";
     case "review": return "#/seller";
-    case "report": return id ? `#/report?id=${id}` : "#/dashboard";
-    case "roleRequest": return "#/profile";
+    case "report": return "#/notifications";
+    case "roleRequest": return "#/dashboard";
     default: return "#/dashboard";
   }
 };
