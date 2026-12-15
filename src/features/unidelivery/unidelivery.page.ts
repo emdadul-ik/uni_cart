@@ -69,19 +69,24 @@ function deliveryHero() {
         <circle cx="340" cy="70" r="16" fill="#FB923C"/><text x="340" y="76" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">B</text>
         <g transform="translate(168 108)"><rect width="64" height="52" rx="6" fill="#fff"/><path d="M0 18h64M32 0v18" stroke="#5B21B6" stroke-width="4"/></g></svg>`;
   const feat = (icon: string, k: string) => `<div class="card flex items-start gap-3"><span class="text-2xl" aria-hidden="true">${icon}</span><div><b>${dt(k)}</b><p class="text-sm text-slate-500">${dt(k + "d")}</p></div></div>`;
-  return `<section class="bg-violet-800 text-white"><div class="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 md:grid-cols-2"><div>
-    <p class="text-sm font-semibold uppercase tracking-wide text-violet-100">${dt("eyebrow")}</p><h1 class="mt-2 text-4xl font-extrabold leading-tight md:text-5xl">${dt("h1")}</h1>
-    <p class="mt-3 text-xl font-semibold">${dt("sub")}</p><p class="mt-3 max-w-xl text-violet-100">${dt("p")}</p>
-    <div class="mt-6 flex flex-wrap gap-3"><button id="go-send" class="btn bg-orange-400 text-slate-900 hover:bg-orange-300">${dt("cta1")} →</button><a href="#/deliveries" class="btn border border-white/60 text-white hover:bg-white/10">${dt("cta2")}</a></div></div>
-    <div>${art}</div></div></section>
-    <section class="mx-auto max-w-6xl px-4 pt-8"><div class="grid gap-4 md:grid-cols-3">${feat("⚡", "f1")}${feat("📍", "f2")}${feat("🛡️", "f3")}</div><p class="mt-6 text-center text-sm text-slate-500">${dt("tag")}</p></section>`;
+  return `<section class="relative isolate overflow-hidden bg-gradient-to-br from-violet-950 via-violet-800 to-indigo-900 text-white">
+    <div class="soft-grid absolute inset-0 -z-10 opacity-50"></div><div class="absolute -right-28 -top-32 -z-10 h-96 w-96 rounded-full bg-fuchsia-400/20 blur-3xl"></div>
+    <div class="mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 sm:px-8 md:grid-cols-[1.05fr_.95fr] md:py-24">
+      <div class="relative z-10"><span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold tracking-wide text-violet-100"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>${dt("eyebrow")}</span>
+        <h1 class="mt-6 max-w-2xl text-balance text-4xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl lg:text-6xl">${dt("h1")}</h1>
+        <p class="mt-5 text-lg font-bold text-violet-100 sm:text-xl">${dt("sub")}</p><p class="mt-4 max-w-xl text-sm leading-7 text-violet-100/85 sm:text-base">${dt("p")}</p>
+        <div class="mt-8 flex flex-wrap gap-3"><button id="go-send" class="btn bg-orange-400 text-slate-950 shadow-xl shadow-black/15 hover:-translate-y-0.5 hover:bg-orange-300">${dt("cta1")} <span>→</span></button><a href="#/deliveries" class="btn border border-white/25 bg-white/5 text-white hover:bg-white/10">${dt("cta2")}</a></div>
+        <div class="mt-9 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/15 pt-5 text-xs font-semibold text-violet-100"><span>✓ Secure booking</span><span>✓ Live status updates</span><span>✓ Campus-friendly pricing</span></div>
+      </div><div class="relative mx-auto w-full max-w-xl"><div class="rounded-[2rem] border border-white/15 bg-white/10 p-3 shadow-2xl shadow-black/25 backdrop-blur">${art}</div><div class="absolute -bottom-5 -left-4 hidden rounded-2xl border border-white/15 bg-violet-950/90 px-4 py-3 shadow-xl sm:block"><div class="text-[10px] font-bold uppercase tracking-widest text-violet-200">Powered by</div><div class="mt-1 text-sm font-extrabold">UniCart Campus Network</div></div></div>
+    </div></section>
+    <section class="mx-auto max-w-7xl px-5 pt-9 sm:px-8"><div class="grid gap-4 md:grid-cols-3">${feat("⚡", "f1")}${feat("📍", "f2")}${feat("🛡️", "f3")}</div><p class="mt-6 text-center text-xs font-medium text-slate-400">${dt("tag")}</p></section>`;
 }
 
 export function unideliveryPage() {
-  const fee = (s: string) => `<div class="card"><b>${t("sz_" + s)}</b><div class="text-2xl font-extrabold">${money(FEES[s])}</div></div>`;
+  const fee = (s: string) => `<div class="card card-interactive relative overflow-hidden !p-5"><div class="absolute right-0 top-0 h-20 w-20 rounded-bl-full bg-violet-50"></div><div class="relative"><span class="text-xs font-bold uppercase tracking-wider text-violet-600">Parcel size</span><b class="mt-2 block text-base text-slate-800">${t("sz_" + s)}</b><div class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${money(FEES[s])}</div><p class="mt-1 text-xs text-slate-500">Estimated starting fee</p></div></div>`;
   const inp = (id: string, label: string, v = "", type = "text") => `<label class="grid gap-1 text-sm font-medium">${label}<input id="${id}" type="${type}" class="input" required value="${esc(v)}" maxlength="80"></label>`;
   const sel = (id: string, label: string, opts: string[], pre: string) => `<label class="grid gap-1 text-sm font-medium">${label}<select id="${id}" class="input">${opts.map((o) => `<option value="${o}">${t(pre + o)}</option>`).join("")}</select></label>`;
-  const form = S.user ? `<form id="bk" class="card grid gap-3"><h2 class="text-lg font-bold">${t("book_delivery")}</h2>
+  const form = S.user ? `<form id="bk" class="card grid gap-5 border-slate-200/70 !p-5 shadow-[0_18px_55px_rgba(15,23,42,.07)] sm:!p-7"><div><span class="section-kicker">BOOK A DELIVERY</span><h2 class="mt-2 text-2xl font-extrabold tracking-tight text-slate-950">${t("book_delivery")}</h2><p class="mt-1 text-sm text-slate-500">Enter parcel details and choose your pickup and destination.</p></div>
     <div class="grid gap-3 sm:grid-cols-2">${inp("sn", t("sender"), S.profile?.fullName)}${inp("sp", t("sender_ph"), S.profile?.phone, "tel")}${inp("rn", t("receiver"))}${inp("rp", t("receiver_ph"), "", "tel")}${inp("pk", t("pickup"))}${inp("dt", t("dest"))}
     ${sel("ty", t("parcel_type"), ["documents", "food", "package", "other"], "pt_")}${sel("sz", t("size"), ["small", "medium", "large"], "sz_")}</div>
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<input id="ds" class="input" maxlength="120"></label>
@@ -91,7 +96,7 @@ export function unideliveryPage() {
     <div class="flex items-center justify-between text-lg font-bold"><span>${t("est_fee")}</span><span id="fee">${money(FEES.small)}</span></div>
     <p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary bg-violet-700 hover:bg-violet-800">${t("book")}</button></form>`
     : `<div class="card"><p>${t("login_first")}</p><a class="btn btn-primary mt-3" href="#/login">${t("login")}</a></div>`;
-  return { html: `${deliveryHero()}<section class="mx-auto max-w-3xl px-4 py-8"><div class="mb-6 grid gap-3 sm:grid-cols-3">${["small", "medium", "large"].map(fee).join("")}</div>${form}</section>`,
+  return { html: `${deliveryHero()}<section class="mx-auto max-w-5xl px-5 py-12 sm:px-8"><div class="mb-8"><span class="section-kicker">SIMPLE, TRANSPARENT PRICING</span><h2 class="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">Choose your parcel size</h2><p class="mt-2 text-sm text-slate-500">Clear estimated fees before you book. Final availability may depend on the delivery route.</p></div><div class="mb-8 grid gap-4 sm:grid-cols-3">${["small", "medium", "large"].map(fee).join("")}</div><div class="mx-auto max-w-4xl">${form}</div></section>`,
   bind() {
 
     $("#go-send")?.addEventListener("click", () => { if (S.user) $("#bk").scrollIntoView({ behavior: "smooth", block: "start" }); else location.hash = "#/login"; });
@@ -166,8 +171,8 @@ const dcard = (d: Delivery, actions = "", privateInfo: DeliveryPrivate | null = 
   const receiver = privateInfo
     ? `${privateInfo.receiver.name} · ${privateInfo.receiver.phone}`
     : dt("contact_after_accept");
-  return `<div class="card"><div class="flex flex-wrap items-center justify-between gap-2"><b>${esc(d.trackingId)}</b><span class="font-bold">${money(d.deliveryFee)}</span></div>
-  <p class="mt-1 text-sm text-slate-600">${esc(pickup)} → ${esc(destination)}</p><p class="text-sm text-slate-500">${esc(receiver)}</p>${timeline(d)}<div class="mt-3 flex gap-2">${actions}</div></div>`;
+  return `<article class="card card-interactive overflow-hidden !p-0"><div class="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-violet-50/80 to-white px-5 py-4"><div><span class="text-[10px] font-extrabold uppercase tracking-[.16em] text-violet-600">TRACKING ID</span><b class="mt-1 block font-mono text-sm tracking-wide text-slate-900">${esc(d.trackingId)}</b></div><span class="rounded-xl bg-white px-3 py-2 text-base font-extrabold text-slate-950 shadow-sm">${money(d.deliveryFee)}</span></div>
+  <div class="p-5"><div class="grid gap-3 sm:grid-cols-2"><div class="rounded-xl bg-slate-50 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">PICKUP</span><p class="mt-1 text-sm font-semibold leading-6 text-slate-700">${esc(pickup)}</p></div><div class="rounded-xl bg-slate-50 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">DESTINATION</span><p class="mt-1 text-sm font-semibold leading-6 text-slate-700">${esc(destination)}</p></div></div><p class="mt-3 text-sm text-slate-500">${esc(receiver)}</p>${timeline(d)}<div class="mt-4 flex flex-wrap gap-2">${actions}</div></div></article>`;
 };
 
 export async function deliveriesPage() {
@@ -215,7 +220,7 @@ export async function deliveriesPage() {
   const cancelBtn = (d: Delivery) => d.status === "booked" ? `<button class="btn btn-ghost !py-1.5 text-sm" data-cancel="${esc(d.id)}" data-cid="${esc(d.customerId)}">${t("cancel_booking")}</button>` : "";
   const nextBtn = (d: Delivery) => d.status !== "delivered" && d.status !== "cancelled" ? `<button class="btn btn-primary !py-1.5 text-sm" data-nx="${esc(d.id)}" data-cid="${esc(d.customerId)}" data-cur="${esc(d.status)}">${t("next_step")}</button>` : "";
   return { html: `${banner("UniDelivery", t("ud_sub"), "bg-violet-800")}<section class="mx-auto max-w-5xl px-4 py-8">
-    <form id="tr" class="flex gap-2"><input id="tid" class="input" placeholder="${t("track_id")} (UC-XXXXXXXX)" aria-label="${t("track_id")}" value="${esc(trackId)}"><button class="btn btn-primary bg-violet-700 hover:bg-violet-800">${t("track")}</button></form>
+    <form id="tr" class="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row"><label class="sr-only" for="tid">${t("track_id")}</label><input id="tid" class="input flex-1" placeholder="${t("track_id")} (UC-...)" aria-label="${t("track_id")}" value="${esc(trackId)}"><button class="btn btn-primary bg-violet-700 hover:bg-violet-800 sm:min-w-32">${t("track")} <span>→</span></button></form>
     ${trackId ? `<div class="mt-4">${found ? dcard(found.delivery, "", found.privateInfo) : `<p class="text-slate-500">${t("not_found")}</p>`}</div>` : ""}
     ${sec(t("my_deliveries"), my.map(({ delivery, privateInfo }) => dcard(delivery, cancelBtn(delivery), privateInfo)).join(""))}
     ${partner ? sec(t("avail_req"), docsOf(avail).map((d) => dcard(d, `<button class="btn btn-primary !py-1.5 text-sm" data-acc="${esc(d.id)}" data-cid="${esc(d.customerId)}">${t("accept")}</button>`)).join("")) + sec(t("assigned_me"), assignedMine.map(({ delivery, privateInfo }) => dcard(delivery, nextBtn(delivery), privateInfo)).join(""))
