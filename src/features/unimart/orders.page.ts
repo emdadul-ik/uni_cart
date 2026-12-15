@@ -113,11 +113,26 @@ const row = (o: O, seller: boolean) => `<article class="card overflow-hidden !p-
 
 export async function ordersPage() {
   const uid = S.user!.uid;
-  const [rawMine, recv] = await Promise.all([load("customerId", uid).catch(() => [] as O[]), hasRole("seller") ? load("sellerId", uid).catch(() => [] as O[]) : Promise.resolve(null)]);
+  let myOrdersFailed = false, sellerOrdersFailed = false;
+  const [rawMine, recv] = await Promise.all([
+    load("customerId", uid).catch((error) => {
+      myOrdersFailed = true;
+      console.error("Could not load customer orders:", error);
+      return [] as O[];
+    }),
+    hasRole("seller") ? load("sellerId", uid).catch((error) => {
+      sellerOrdersFailed = true;
+      console.error("Could not load seller orders:", error);
+      return [] as O[];
+    }) : Promise.resolve(null)
+  ]);
   const mine = await enrichCustomerOrders(rawMine, uid);
-  const sec = (title: string, list: O[], seller: boolean) => `<div class="${seller ? "mt-12" : ""}"><h2 class="mt-8 text-xl font-bold first:mt-0">${title}<span class="ml-2 rounded-full bg-slate-100 px-2 py-1 text-xs">${list.length}</span></h2><div class="mt-3 grid gap-3">${list.map((o) => row(o, seller)).join("") || `<p class="text-slate-500">${t("no_orders")}</p>`}</div></div>`;
-  return { html: `<section class="mx-auto max-w-5xl px-5 py-10 sm:px-8"><div class="mb-8"><span class="section-kicker">ORDER MANAGEMENT</span><h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${t("my_orders")}</h1><p class="mt-2 text-sm text-slate-500">Track your purchases, product reviews and order updates in one place.</p></div>${sec(t("my_orders"), mine, false)}${recv ? sec(t("orders_recv"), recv, true) : ""}</section>`,
+  const sec = (title: string, list: O[], seller: boolean, failed = false) => `<div class="${seller ? "mt-12" : ""}"><h2 class="mt-8 text-xl font-bold first:mt-0">${title}${failed ? "" : `<span class="ml-2 rounded-full bg-slate-100 px-2 py-1 text-xs">${list.length}</span>`}</h2>${failed
+    ? `<div class="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">${tx("Orders could not be loaded. Check your connection and retry.", "অর্ডার লোড করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")} <button type="button" class="ml-2 font-bold underline" data-orders-retry>${tx("Try again", "আবার চেষ্টা করুন")}</button></div>`
+    : `<div class="mt-3 grid gap-3">${list.map((o) => row(o, seller)).join("") || `<p class="text-slate-500">${t("no_orders")}</p>`}</div>`}</div>`;
+  return { html: `<section class="mx-auto max-w-5xl px-5 py-10 sm:px-8"><div class="mb-8"><span class="section-kicker">${tx("ORDER MANAGEMENT", "অর্ডার ব্যবস্থাপনা")}</span><h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${t("my_orders")}</h1><p class="mt-2 text-sm text-slate-500">${tx("Track your purchases, product reviews and order updates in one place.", "আপনার কেনাকাটা, পণ্যের রিভিউ ও অর্ডারের আপডেট এক জায়গায় দেখুন।")}</p></div>${sec(t("my_orders"), mine, false, myOrdersFailed)}${recv ? sec(t("orders_recv"), recv, true, sellerOrdersFailed) : ""}</section>`,
   bind() {
+    document.querySelectorAll<HTMLElement>("[data-orders-retry]").forEach((button) => button.addEventListener("click", () => reload()));
     document.querySelectorAll<HTMLElement>("[data-up]").forEach((b) => b.addEventListener("click", async () => {
       const id = b.dataset.up!;
       const statusControl = Array.from(document.querySelectorAll<HTMLSelectElement>("[data-st]")).find((item) => item.dataset.st === id);
