@@ -95,5 +95,23 @@ export async function homePage() {
     <div class="mt-6 grid items-center gap-8 ${hi ? "md:grid-cols-2" : ""}"><p class="max-w-3xl text-lg leading-relaxed text-slate-600">${t("about_d")}</p>${hi ? `<img src="${hi}" alt="" class="h-64 w-full rounded-3xl object-cover shadow-lg" loading="lazy">` : ""}</div>
     <div class="mt-8 grid gap-5 md:grid-cols-2">
       <div class="card"><span class="grid h-11 w-11 place-items-center rounded-xl bg-brand/10 text-brand">${ico.target}</span><b class="mt-4 block text-lg">${t("mission_t")}</b><p class="mt-2 text-slate-600">${t("mission_d")}</p></div>
-      <div class="card"><span class="grid h-11 w-11 place-items-center rounded-xl bg-task/10 text-task">${ico.eye}</span><b class="mt-4 block text-lg">${t("vision_t")}</b><p class="mt-2 text-slate-600">${t("vision_d")}</p></div></div></section>` };
+      <div class="card"><span class="grid h-11 w-11 place-items-center rounded-xl bg-task/10 text-task">${ico.eye}</span><b class="mt-4 block text-lg">${t("vision_t")}</b><p class="mt-2 text-slate-600">${t("vision_d")}</p></div></div></section>
+
+  <section class="mx-auto max-w-6xl px-4 pb-16 pt-4">
+    <div class="relative isolate overflow-hidden rounded-[2rem] bg-gradient-to-br from-navy via-blue-950 to-indigo-900 px-6 py-10 text-white shadow-xl sm:px-10 sm:py-14">
+      <div class="dots pointer-events-none absolute inset-0 -z-10 opacity-40"></div>
+      <div class="absolute -right-16 -top-20 -z-10 h-64 w-64 rounded-full bg-brand/30 blur-3xl"></div>
+      <div class="grid items-center gap-7 md:grid-cols-[1fr_auto]">
+        <div class="max-w-2xl">
+          <span class="text-xs font-extrabold uppercase tracking-[.18em] text-blue-200">${tx("YOUR CAMPUS, CONNECTED", "আপনার ক্যাম্পাস, একসাথে")}</span>
+          <h2 class="mt-3 text-2xl font-extrabold leading-tight sm:text-3xl">${tx("One campus. Three simple ways to get things done.", "এক ক্যাম্পাসে দৈনন্দিন কাজ সহজ করার তিনটি সেবা।")}</h2>
+          <p class="mt-3 text-sm leading-7 text-blue-100/80">${tx("Shop essentials, find trusted student help, and send parcels—all from one place.", "প্রয়োজনীয় পণ্য কিনুন, শিক্ষার্থীদের সহায়তা নিন এবং এক জায়গা থেকেই পার্সেল পাঠান।")}</p>
+        </div>
+        <div class="flex flex-wrap gap-3 md:justify-end">
+          <a href="#/services" class="btn bg-white text-navy shadow-lg hover:bg-blue-50">${t("explore_services")}</a>
+          <a href="#/unimart" class="btn border border-white/30 bg-white/10 text-white hover:bg-white/15">${t("mart_c")}</a>
+        </div>
+      </div>
+    </div>
+  </section>` };
 }
