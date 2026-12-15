@@ -34,7 +34,7 @@ const enrichCustomerOrders = async (orders: O[], uid: string): Promise<O[]> => P
     ]);
     return {
       ...item,
-      imageURL: product?.exists() ? String(product.data().imageURL || "") : "",
+      imageURL: item.imageURL || (product?.exists() ? String(product.data().imageURL || "") : ""),
       reviewed: !!review?.exists()
     };
   }))
