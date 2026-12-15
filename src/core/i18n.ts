@@ -81,7 +81,6 @@ export const getLang = () => lang;
 
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => {
   const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-};
   return entities[c];
 });
 export const t = (k: string) => D[k] ? D[k][lang === "en" ? 0 : 1] : escapeHtml(k);
