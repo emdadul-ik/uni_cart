@@ -297,13 +297,46 @@ export async function deliveriesPage() {
       : `<div class="card mt-8"><button id="bp" class="btn btn-primary">${t("become_partner")}</button></div>`}</section>`,
   bind() {
 
-    const push = async (id: string, status: string, cid: string, extra: object = {}) => {
-      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), updatedBy: uid, ...extra }); if (status !== "cancelled") notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`, "delivery", id, status); reload(); } catch { toast("error"); }
+    const push = async (button: HTMLElement, id: string, status: string, cid: string, expected: string, extra: object = {}) => {
+      if (button.dataset.busy === "true") return;
+      button.dataset.busy = "true";
+      button.setAttribute("aria-busy", "true");
+      button.setAttribute("aria-disabled", "true");
+      (button as HTMLButtonElement).disabled = true;
+      try {
+        await updateDoc(doc(db, "deliveries", id), {
+          status,
+          statusHistory: arrayUnion({ status, at: Date.now() }),
+          updatedBy: uid,
+          ...extra
+        });
+        if (status !== "cancelled") notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`, "delivery", id, status);
+        reload();
+      } catch (error) {
+        console.error("Delivery status update failed:", error);
+        const code = (error as { code?: string })?.code || "";
+        const message = code === "permission-denied"
+          ? dt("You are not allowed to update this delivery.", "এই ডেলিভারিটি আপডেট করার অনুমতি আপনার নেই।")
+          : code === "unavailable" || code === "deadline-exceeded"
+            ? dt("Network problem. Check your connection and try again.", "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+            : dt("Could not update delivery status. Please try again.", "ডেলিভারির অবস্থা আপডেট করা যায়নি। আবার চেষ্টা করুন।");
+        toast(message);
+        delete button.dataset.busy;
+        button.removeAttribute("aria-busy");
+        button.removeAttribute("aria-disabled");
+        (button as HTMLButtonElement).disabled = false;
+      }
     };
     $<HTMLFormElement>("#tr").addEventListener("submit", (e) => { e.preventDefault(); trackId = $<HTMLInputElement>("#tid").value.trim(); reload(); });
-    document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b.dataset.cancel!, "cancelled", b.dataset.cid!)));
-    document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => push(b.dataset.acc!, "pickup_confirmed", b.dataset.cid!, { deliveryPartnerId: uid, partnerVisible: false })));
-    document.querySelectorAll<HTMLElement>("[data-nx]").forEach((b) => b.addEventListener("click", () => push(b.dataset.nx!, DELIVERY_STEPS[Math.min(DELIVERY_STEPS.indexOf(b.dataset.cur!) + 1, 5)], b.dataset.cid!)));
+    document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b, b.dataset.cancel!, "cancelled", b.dataset.cid!, "booked")));
+    document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => push(b, b.dataset.acc!, "pickup_confirmed", b.dataset.cid!, "booked", { deliveryPartnerId: uid, partnerVisible: false })));
+    document.querySelectorAll<HTMLElement>("[data-nx]").forEach((b) => b.addEventListener("click", () => {
+      const current = b.dataset.cur!;
+      const nextIndex = DELIVERY_STEPS.indexOf(current) + 1;
+      const next = DELIVERY_STEPS[nextIndex];
+      if (!next || nextIndex < 1) return;
+      push(b, b.dataset.nx!, next, b.dataset.cid!, current);
+    }));
     $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("delivery_partner"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } });
   } };
 }
