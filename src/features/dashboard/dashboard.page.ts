@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, setLang, t } from "../../core/i18n";
 import { S, hasRole, refresh } from "../../core/state";
@@ -157,7 +157,7 @@ export async function notificationsPage() {
   };
   const card = (n: N) => {
     const message = getLang() === "bn" && n.textBn ? n.textBn : n.text;
-    return `<article class="card group relative overflow-hidden border transition hover:-translate-y-0.5 hover:shadow-md ${n.read ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/50"}">
+    return `<article data-notification-card data-read="${n.read ? "true" : "false"}" class="card group relative overflow-hidden border transition hover:-translate-y-0.5 hover:shadow-md ${n.read ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/50"}">
       <div class="flex items-start gap-3">
         <span class="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${n.read ? "bg-slate-100 text-slate-500" : "bg-blue-100 text-blue-700"}" aria-hidden="true">
           <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
@@ -185,10 +185,29 @@ export async function notificationsPage() {
           <div><p class="text-sm text-slate-500">${getLang() === "bn" ? "মোট নোটিফিকেশন" : "Total notifications"}</p><p class="mt-1 text-2xl font-extrabold text-slate-900">${list.length}</p><p class="mt-1 text-sm text-blue-700">${getLang() === "bn" ? `${unread}টি অপঠিত` : `${unread} unread`}</p></div>
           ${unread ? `<button id="notif-mark-all" class="btn btn-primary !min-h-10">${getLang() === "bn" ? "সব পড়া হয়েছে চিহ্নিত করুন" : "Mark all as read"}</button>` : `<span class="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><span aria-hidden="true">✓</span> ${getLang() === "bn" ? "সব পড়া হয়েছে" : "All caught up"}</span>`}
         </div>
-        <div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">${getLang() === "bn" ? "সাম্প্রতিক আপডেট" : "Recent activity"}</h2><span class="text-xs text-slate-400">${getLang() === "bn" ? "নতুনগুলো আগে" : "Newest first"}</span></div>
-        <div class="grid gap-3">${list.map(card).join("") || `<div class="card py-12 text-center"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">🔔</span><p class="mt-4 font-bold text-slate-800">${t("no_notif")}</p><p class="mt-1 text-sm text-slate-500">${getLang() === "bn" ? "নতুন আপডেট এলে এখানে দেখতে পাবেন।" : "New updates will appear here when available."}</p></div>`}</div>
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h2 class="text-lg font-extrabold text-slate-900">${getLang() === "bn" ? "সাম্প্রতিক আপডেট" : "Recent activity"}</h2><div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="${getLang() === "bn" ? "নোটিফিকেশন ফিল্টার" : "Notification filters"}"><button type="button" data-notification-filter="all" aria-pressed="true" class="rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-sm">${getLang() === "bn" ? "সব" : "All"} <span class="ml-1 text-slate-400">${list.length}</span></button><button type="button" data-notification-filter="unread" aria-pressed="false" class="rounded-lg px-3 py-2 text-xs font-bold text-slate-500">${getLang() === "bn" ? "অপঠিত" : "Unread"} <span class="ml-1 text-slate-400">${unread}</span></button></div></div>
+        <div class="grid gap-3">${list.map(card).join("") || `<div class="card py-12 text-center"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">🔔</span><p class="mt-4 font-bold text-slate-800">${t("no_notif")}</p><p class="mt-1 text-sm text-slate-500">${getLang() === "bn" ? "নতুন আপডেট এলে এখানে দেখতে পাবেন।" : "New updates will appear here when available."}</p></div>`}</div><p id="notif-filter-empty" hidden class="mt-3 rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">${getLang() === "bn" ? "এই ফিল্টারে কোনো নোটিফিকেশন নেই।" : "No notifications match this filter."}</p>
       </section>`,
     bind() {
+      const filterNotifications = (mode: "all" | "unread") => {
+        document.querySelectorAll<HTMLElement>("[data-notification-filter]").forEach((button) => {
+          const active = button.dataset.notificationFilter === mode;
+          button.setAttribute("aria-pressed", String(active));
+          button.classList.toggle("bg-white", active);
+          button.classList.toggle("shadow-sm", active);
+          button.classList.toggle("text-slate-800", active);
+          button.classList.toggle("text-slate-500", !active);
+        });
+        let visible = 0;
+        document.querySelectorAll<HTMLElement>("[data-notification-card]").forEach((item) => {
+          const show = mode === "all" || item.dataset.read !== "true";
+          item.classList.toggle("hidden", !show);
+          if (show) visible++;
+        });
+        const empty = $("#notif-filter-empty");
+        if (empty) empty.hidden = visible > 0 || list.length === 0;
+      };
+      document.querySelectorAll<HTMLButtonElement>("[data-notification-filter]").forEach((button) => button.addEventListener("click", () => filterNotifications(button.dataset.notificationFilter === "unread" ? "unread" : "all")));
       document.querySelectorAll<HTMLButtonElement>("[data-mark-read]").forEach((button) => {
         button.addEventListener("click", async () => {
           const id = button.dataset.markRead;
@@ -207,9 +226,14 @@ export async function notificationsPage() {
         const button = $<HTMLButtonElement>("#notif-mark-all");
         button.disabled = true;
         try {
-          await Promise.all(list.filter((n) => !n.read).map((n) =>
-            updateDoc(doc(db, "notifications", n.id), { read: true })
-          ));
+          const unreadItems = list.filter((n) => !n.read);
+          for (let index = 0; index < unreadItems.length; index += 400) {
+            const batch = writeBatch(db);
+            unreadItems.slice(index, index + 400).forEach((n) => {
+              batch.update(doc(db, "notifications", n.id), { read: true });
+            });
+            await batch.commit();
+          }
           toast(getLang() === "bn" ? "সব নোটিফিকেশন পড়া হয়েছে" : "All notifications marked as read");
           refresh();
         } catch (error) {
