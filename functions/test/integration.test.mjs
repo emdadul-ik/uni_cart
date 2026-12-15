@@ -407,6 +407,56 @@ test("admin product removal deletes the Storage image and user deletion anonymiz
   assert.equal((await db.collection("products").doc(productId).get()).exists, false);
   assert.equal((await bucket.file(objectPath).exists())[0], false);
 
+  // A product referenced by historical orders must be archived, not deleted;
+  // its image and order-item reference remain intact for the customer's history.
+  const historicalProductId = unique("historical_product");
+  const historicalImagePath = `products/${sellerUid}/historical.jpg`;
+  await bucket.file(historicalImagePath).save(Buffer.from("historical image fixture"), {
+    metadata: { contentType: "image/jpeg" }
+  });
+  const historicalImageURL = `https://firebasestorage.googleapis.com/v0/b/${projectId}.appspot.com/o/${encodeURIComponent(historicalImagePath)}?alt=media&token=test`;
+  await db.collection("products").doc(historicalProductId).set({
+    name: "Historical product",
+    price: 40,
+    category: "Groceries",
+    condition: "new",
+    description: "Must remain available in order history",
+    imageURL: historicalImageURL,
+    sellerId: sellerUid,
+    sellerName: sellerUid,
+    stockQty: 3,
+    available: true,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  const historicalOrderId = unique("historical_order");
+  await db.collection("orders").doc(historicalOrderId).set({
+    customerId: adminUid,
+    customerName: adminUid,
+    sellerId: sellerUid,
+    items: [{ productId: historicalProductId, name: "Historical product", price: 40, qty: 1, imageURL: historicalImageURL }],
+    totalAmount: 40,
+    deliveryAddress: "City University",
+    phone: "01700000000",
+    status: "delivered",
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  const archived = assertCallableSuccess(await callFunction("adminDeleteProduct", adminToken, {
+    productId: historicalProductId
+  }));
+  assert.equal(archived.deleted, true);
+  assert.equal(archived.archived, true);
+  assert.equal(archived.imageDeleted, false);
+  const archivedProduct = await db.collection("products").doc(historicalProductId).get();
+  assert.equal(archivedProduct.exists, true);
+  assert.equal(archivedProduct.get("stockQty"), 0);
+  assert.equal(archivedProduct.get("available"), false);
+  assert.equal(archivedProduct.get("imageURL"), historicalImageURL);
+  assert.equal((await bucket.file(historicalImagePath).exists())[0], true);
+  const historicalOrder = await db.collection("orders").doc(historicalOrderId).get();
+  assert.equal(historicalOrder.get("items")[0].productId, historicalProductId);
+  assert.equal(historicalOrder.get("items")[0].imageURL, historicalImageURL);
+
   const targetUid = unique("account_to_delete");
   const targetEmail = `${targetUid}@example.test`;
   const targetPassword = `Test-${randomBytes(10).toString("hex")}!9`;
