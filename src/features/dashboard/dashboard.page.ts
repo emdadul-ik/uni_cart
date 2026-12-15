@@ -54,6 +54,7 @@ export async function dashboardPage() {
 export function profilePage() {
   const p = S.profile;
   return { html: `${banner(t("profile"), t("settings"), "bg-navy")}<section class="mx-auto max-w-md px-4 py-8"><form id="pf" class="card grid gap-3">
+    <div class="flex flex-col items-center gap-3 rounded-2xl bg-slate-50 px-4 py-5 text-center"><div class="relative"><img id="profile-preview" src="${esc(p?.photoURL || "")}" alt="${getLang() === "bn" ? "প্রোফাইল ছবি" : "Profile photo"}" class="h-24 w-24 rounded-full border-4 border-white bg-white object-cover shadow-md" ${p?.photoURL ? "" : "hidden"}><div id="profile-fallback" class="grid h-24 w-24 place-items-center rounded-full border-4 border-white bg-blue-100 text-3xl font-extrabold text-blue-700 shadow-md" ${p?.photoURL ? "hidden" : ""}>${esc((p?.fullName || S.user?.displayName || S.user?.email || "U").trim().charAt(0).toUpperCase())}</div><span class="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-blue-600 text-xs text-white" aria-hidden="true">✎</span></div><div><p class="font-bold text-slate-900">${getLang() === "bn" ? "আপনার প্রোফাইল ছবি" : "Your profile photo"}</p><p class="mt-1 text-xs text-slate-500">${getLang() === "bn" ? "JPG, PNG অথবা WebP · সর্বোচ্চ ৩ MB" : "JPG, PNG or WebP · up to 3 MB"}</p></div></div>
     <label class="grid gap-1 text-sm font-medium">${t("full_name")}<input id="fn" class="input" required maxlength="60" value="${esc(p?.fullName || "")}"></label>
     <label class="grid gap-1 text-sm font-medium">${t("email")}<input class="input bg-slate-50" disabled value="${esc(p?.email || S.user?.email || "")}"></label>
     <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" value="${esc(p?.phone || "")}"></label>
@@ -61,6 +62,24 @@ export function profilePage() {
     <label class="grid gap-1 text-sm font-medium">${t("pref_lang")}<select id="lg2" class="input"><option value="en" ${getLang() === "en" ? "selected" : ""}>English</option><option value="bn" ${getLang() === "bn" ? "selected" : ""}>বাংলা</option></select></label>
     <button class="btn btn-primary">${t("save")}</button></form></section>`,
   bind() {
+    const photoInput = $<HTMLInputElement>("#pph");
+    photoInput.addEventListener("change", () => {
+      const file = photoInput.files?.[0];
+      if (!file) return;
+      if (!/^image\\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
+        toast(getLang() === "bn" ? "JPG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৩ MB)" : "Choose a JPG, PNG or WebP image under 3 MB");
+        photoInput.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const preview = $<HTMLImageElement>("#profile-preview");
+        preview.src = String(reader.result || "");
+        preview.classList.remove("hidden");
+        $("#profile-fallback")?.classList.add("hidden");
+      };
+      reader.readAsDataURL(file);
+    });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
