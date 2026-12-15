@@ -24,7 +24,7 @@ export function shell(inner: string, route: string) {
   const primaryNav = links.map(([r, k]) => navLink(r, k, route)).join("");
   const mobileNav = links.map(([r, k]) => navLink(r, k, route, true)).join("");
   const privateLinks: [string, string][] = S.user
-    ? [["dashboard", "dashboard"], ["notifications", "notifications"], ["orders", "my_orders"], ...(hasRole("seller") ? [["seller", "my_products"] as [string, string]] : [])
+    ? [["dashboard", "dashboard"], ["notifications", "notifications"], ["orders", "my_orders"], ...(hasRole("seller") ? [["seller", "my_products"] as [string, string]] : [])]
     : [];
   const accountNav = privateLinks.map(([r, k]) => navLink(r, k, route, true)).join("");
   const authDesktop = S.user
