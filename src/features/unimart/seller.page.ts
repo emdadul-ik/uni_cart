@@ -1,5 +1,6 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, functions } from "../../core/firebase";
 import { t } from "../../core/i18n";
 import { S, refresh } from "../../core/state";
 import { addRole } from "../../core/notify";
@@ -74,39 +75,41 @@ export async function sellerPage() {
       msg.textContent = "";
     });
     document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
-    document.querySelectorAll<HTMLButtonElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => {
-      if (!confirm(t("confirm_del")) || b.disabled) return;
-      const product = list.find((x) => x.id === b.dataset.dl);
+    document.querySelectorAll<HTMLButtonElement>("[data-dl]").forEach((button) => button.addEventListener("click", async () => {
+      if (button.disabled || !confirm(t("confirm_del"))) return;
+      const product = list.find((item) => item.id === button.dataset.dl);
       if (!product) { toast("Product not found. Refresh and try again."); return; }
-      b.disabled = true;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
       try {
-        const sellerOrders = await getDocs(query(collection(db, "orders"), where("sellerId", "==", S.user!.uid)));
-        const hasOrderHistory = sellerOrders.docs.some((order) => {
-          const items = order.data().items;
-          return Array.isArray(items) && items.some((item: { productId?: string }) => item?.productId === product.id);
-        });
-
-        if (hasOrderHistory) {
-          // Keep the product record and image for older order history. Hide it from the marketplace.
-          await updateDoc(doc(db, "products", product.id), {
-            stockQty: 0,
-            available: false,
-            updatedAt: serverTimestamp()
-          });
-          toast("This product has previous orders, so it was archived to preserve order history and photos.");
-          reload();
-          return;
+        const removeSellerProduct = httpsCallable<
+          { productId: string },
+          { deleted: boolean; archived: boolean; imageDeleted: boolean }
+        >(functions, "deleteSellerProduct");
+        const result = await removeSellerProduct({ productId: product.id });
+        if (result.data.archived) {
+          toast(getLang() === "bn"
+            ? "আগের অর্ডার সংরক্ষণের জন্য পণ্যটি আর্কাইভ করা হয়েছে; ছবি ও অর্ডারের ইতিহাস অক্ষত আছে।"
+            : "Product archived to preserve previous orders and photos.");
+        } else if (!result.data.imageDeleted) {
+          toast(getLang() === "bn"
+            ? "পণ্য মুছে ফেলা হয়েছে, তবে ছবিটি Storage থেকে সরানো যায়নি।"
+            : "Product deleted, but its image could not be cleaned up.");
+        } else {
+          toast(getLang() === "bn" ? "পণ্যটি মুছে ফেলা হয়েছে।" : "Product deleted successfully.");
         }
-
-        await deleteDoc(doc(db, "products", product.id));
+        reload();
       } catch (error) {
-        b.disabled = false;
-        toast(error instanceof Error ? error.message : "Could not delete product. Please try again.");
-        return;
+        console.error("Could not remove seller product:", error);
+        const code = (error as { code?: string })?.code || "";
+        toast(code === "permission-denied"
+          ? getLang() === "bn" ? "শুধু নিজের অনুমোদিত পণ্য মুছতে পারবেন।" : "You can only remove your own approved seller products."
+          : code === "unavailable" || code === "deadline-exceeded"
+            ? getLang() === "bn" ? "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।" : "Network problem. Check your connection and retry."
+            : getLang() === "bn" ? "পণ্যটি সরানো যায়নি। আবার চেষ্টা করুন।" : "Could not remove the product. Please try again.");
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
       }
-      try { await removePublicImage(product.imageURL); }
-      catch { toast("Product deleted; image cleanup needs retry."); }
-      reload();
     }));
     $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
