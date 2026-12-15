@@ -123,24 +123,43 @@ export async function taskPage(id: string) {
     <h2 class="mt-5 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">${esc(k.title)}</h2><p class="mt-2 text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")} · ${t("due")} ${esc(k.deadline || "")}</p>${steps(k.status)}</div><div class="p-6 sm:p-8">
     <div class="grid gap-3 sm:grid-cols-2"><div class="flex min-w-0 items-center gap-3 rounded-xl bg-slate-50 p-3">${avatar(k.customerName)}<div class="min-w-0"><p class="text-xs text-slate-500">${t("posted_by")}</p><p class="truncate text-sm font-bold">${esc(k.customerName || "")}</p></div></div>${k.providerName ? `<div class="flex min-w-0 items-center gap-3 rounded-xl bg-slate-50 p-3">${avatar(k.providerName)}<div class="min-w-0"><p class="text-xs text-slate-500">${t("assigned_to")}</p><p class="truncate text-sm font-bold">${esc(k.providerName)}</p></div></div>` : ""}</div><p class="mt-5 whitespace-pre-line text-sm leading-7 text-slate-700">${esc(k.description || "")}</p><div class="mt-7 border-t border-slate-100 pt-6">${act}</div></div></div></section>`,
   bind() {
-    const upd = async (data: object): Promise<boolean> => {
+    const upd = async (button: HTMLElement, data: object): Promise<boolean> => {
+      if (button.dataset.busy === "true") return false;
+      button.dataset.busy = "true";
+      button.setAttribute("aria-busy", "true");
+      (button as HTMLButtonElement).disabled = true;
       try {
         await updateDoc(doc(db, "tasks", id), { ...data, updatedBy: S.user!.uid, updatedAt: serverTimestamp() });
         return true;
-      } catch {
-        toast("error");
+      } catch (error) {
+        console.error("UniTask status update failed:", error);
+        const code = (error as { code?: string })?.code || "";
+        toast(code === "permission-denied"
+          ? tx("You are not allowed to update this task.", "এই টাস্কটি আপডেট করার অনুমতি আপনার নেই।")
+          : code === "unavailable" || code === "deadline-exceeded"
+            ? tx("Network problem. Check your connection and try again.", "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+            : tx("Could not update task status. Please try again.", "টাস্কের অবস্থা আপডেট করা যায়নি। আবার চেষ্টা করুন।"));
         return false;
+      } finally {
+        delete button.dataset.busy;
+        button.removeAttribute("aria-busy");
+        (button as HTMLButtonElement).disabled = false;
       }
     };
     document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.addEventListener("click", async () => {
       const st = b.dataset.st!;
-      if (!(await upd({ status: st }))) return;
+      if (!(await upd(b, { status: st }))) return;
       const other = owner ? k.providerId : k.customerId;
       if (other) notify(other, `Task "${k.title}" is now: ${en(st)}`, `টাস্ক "${k.title}" এখন: ${bn(st)}`, "task", id, st);
       reload();
     }));
     document.querySelectorAll<HTMLElement>("[data-sel]").forEach((b) => b.addEventListener("click", async () => {
+      if (b.dataset.busy === "true") return;
       const application = apps[+b.dataset.sel!];
+      if (!application) return;
+      b.dataset.busy = "true";
+      b.setAttribute("aria-busy", "true");
+      (b as HTMLButtonElement).disabled = true;
       try {
         const batch = writeBatch(db);
         batch.update(doc(db, "tasks", id), {
@@ -158,11 +177,31 @@ export async function taskPage(id: string) {
         await batch.commit();
         notify(application.providerId, `You were selected for "${k.title}".`, `আপনাকে "${k.title}" কাজের জন্য নির্বাচন করা হয়েছে।`, "task", id, "assigned");
         reload();
-      } catch {
-        toast("error");
+      } catch (error) {
+        console.error("Could not assign UniTask applicant:", error);
+        toast(tx("Could not select this applicant. Please try again.", "আবেদনকারী নির্বাচন করা যায়নি। আবার চেষ্টা করুন।"));
+      } finally {
+        delete b.dataset.busy;
+        b.removeAttribute("aria-busy");
+        (b as HTMLButtonElement).disabled = false;
       }
     }));
-    $("#bp")?.addEventListener("click", async () => { try { const status = await addRole("task_provider"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } });
+    $("#bp")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      if (button.disabled) return;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      try {
+        const status = await addRole("task_provider");
+        toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status));
+      } catch (error) {
+        toast(error instanceof Error && error.message === "email_verification_required"
+          ? t("verify_email_required")
+          : tx("Could not send your role request. Please try again.", "রোলের অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।"));
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+      }
+    });
     $<HTMLFormElement>("#ap")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const form = $<HTMLFormElement>("#ap");
@@ -170,7 +209,7 @@ export async function taskPage(id: string) {
       const message = $<HTMLTextAreaElement>("#am").value.trim();
       const feedback = $("#ap-msg");
       if (!message) { feedback.textContent = tx("Please add a short message with your application.", "আবেদনের সঙ্গে সংক্ষিপ্ত একটি বার্তা লিখুন।"); return; }
-      if (button) button.disabled = true;
+      if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
       try {
         await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), {
           taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid,
@@ -181,7 +220,7 @@ export async function taskPage(id: string) {
       } catch (error) {
         console.error("Could not submit UniTask application:", error);
         feedback.textContent = tx("Your application could not be sent. Please try again.", "আপনার আবেদন পাঠানো যায়নি। আবার চেষ্টা করুন।");
-        if (button) button.disabled = false;
+        if (button) { button.disabled = false; button.removeAttribute("aria-busy"); }
       }
     });
   } };
