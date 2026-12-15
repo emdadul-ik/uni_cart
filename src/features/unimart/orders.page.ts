@@ -2,9 +2,9 @@ import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updat
 import { db } from "../../core/firebase";
 import { getLang, t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
-import { $, esc, toast } from "../../core/ui";
+import { $, esc, reload, toast } from "../../core/ui";
 import { money } from "./unimart.page";
-import { bn, en, notify } from "../../core/notify";
+
 import { rt } from "../reports/report.page";
 
 export const STATUSES = ["placed", "confirmed", "preparing", "out", "delivered", "cancelled"];
@@ -16,7 +16,7 @@ const NEXT_STATUSES: Record<string, string[]> = {
   delivered: [],
   cancelled: []
 };
-type Item = { productId: string; name: string; qty: number; imageURL?: string; reviewed?: boolean };
+type Item = { productId: string; name: string; qty: number; imageURL?: string; reviewed?: boolean; reviewCheckFailed?: boolean };
 type O = { id: string; customerId: string; items: Item[]; totalAmount: number; status: string; customerName?: string; phone?: string; deliveryAddress?: string; createdAt?: { seconds: number } };
 
 const tx = (enText: string, bnText: string) => getLang() === "en" ? enText : bnText;
@@ -28,14 +28,23 @@ const load = async (field: string, uid: string): Promise<O[]> => {
 const enrichCustomerOrders = async (orders: O[], uid: string): Promise<O[]> => Promise.all(orders.map(async (order) => ({
   ...order,
   items: await Promise.all(order.items.map(async (item) => {
+    let reviewCheckFailed = false;
     const [product, review] = await Promise.all([
-      getDoc(doc(db, "products", item.productId)).catch(() => null),
-      getDoc(doc(db, "reviews", `${uid}_${item.productId}`)).catch(() => null)
+      getDoc(doc(db, "products", item.productId)).catch((error) => {
+        console.error("Could not load product image for order:", error);
+        return null;
+      }),
+      getDoc(doc(db, "reviews", `${uid}_${item.productId}`)).catch((error) => {
+        reviewCheckFailed = true;
+        console.error("Could not check existing product review:", error);
+        return null;
+      })
     ]);
     return {
       ...item,
       imageURL: item.imageURL || (product?.exists() ? String(product.data().imageURL || "") : ""),
-      reviewed: !!review?.exists()
+      reviewed: !!review?.exists(),
+      reviewCheckFailed
     };
   }))
 })));
@@ -47,16 +56,19 @@ const shrinkPhoto = (file: File) => new Promise<string>((resolve, reject) => {
     const image = new Image();
     image.onerror = () => reject(new Error("photo_invalid"));
     image.onload = () => {
-      const scale = Math.min(1, 600 / Math.max(image.width, image.height));
+      if (!image.naturalWidth || !image.naturalHeight) { reject(new Error("photo_invalid")); return; }
+      const scale = Math.min(1, 600 / Math.max(image.naturalWidth, image.naturalHeight));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(image.width * scale));
-      canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
       const context = canvas.getContext("2d");
       if (!context) { reject(new Error("photo_process_failed")); return; }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const result = canvas.toDataURL("image/jpeg", 0.55);
-      if (result.length > 450000) { reject(new Error("photo_too_large_after_compression")); return; }
-      resolve(result);
+      try {
+        const result = canvas.toDataURL("image/jpeg", 0.55);
+        if (result.length > 450000) { reject(new Error("photo_too_large_after_compression")); return; }
+        resolve(result);
+      } catch { reject(new Error("photo_process_failed")); }
     };
     image.src = String(reader.result || "");
   };
