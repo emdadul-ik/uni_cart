@@ -139,6 +139,6 @@ export async function sellerPage() {
               : er instanceof Error ? er.message : "Could not save this product. Please try again.";
         if (submit) { submit.disabled = false; submit.removeAttribute("aria-busy"); }
       }
-    });;
+    });
   } };
 }
