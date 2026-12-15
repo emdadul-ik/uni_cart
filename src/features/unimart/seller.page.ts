@@ -82,20 +82,40 @@ export async function sellerPage() {
     }));
     $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
-      ev.preventDefault(); const file = $<HTMLInputElement>("#pi").files?.[0], msg = $("#msg"); msg.textContent = "";
-      if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { msg.textContent = t("bad_img"); return; }
+      ev.preventDefault();
+      const form = ev.currentTarget as HTMLFormElement;
+      const file = $<HTMLInputElement>("#pi").files?.[0];
+      const msg = $("#msg");
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"], button:not([type])');
+      msg.textContent = "";
+      if (submit?.disabled) return;
+
+      const name = $<HTMLInputElement>("#pn").value.trim();
+      const description = $<HTMLTextAreaElement>("#px").value.trim();
+      const category = $<HTMLSelectElement>("#pc").value;
+      const condition = $<HTMLSelectElement>("#pd").value;
+      const stockQty = Number($<HTMLInputElement>("#ps").value);
+      const price = Number($<HTMLInputElement>("#pp").value);
+      const fail = (message: string) => { msg.textContent = message; };
+
+      if (!name || name.length > 80) { fail("Product name is required (maximum 80 characters)."); return; }
+      if (!Number.isFinite(price) || price <= 0 || price > 1000000000) { fail("Enter a valid price greater than 0."); return; }
+      if (!Number.isInteger(stockQty) || stockQty < 0 || stockQty > 100000) { fail("Enter a whole stock quantity between 0 and 100,000."); return; }
+      if (!(CATS as readonly string[]).includes(category)) { fail("Please select a valid product category."); return; }
+      if (!COND.includes(condition)) { fail("Please select a valid product condition."); return; }
+      if (description.length > 500) { fail("Description must be 500 characters or fewer."); return; }
+      if (!editing && !file) { fail(t("bad_img")); return; }
+      if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { fail(t("bad_img")); return; }
+
       let pendingImageURL: string | undefined;
       let productSaved = false;
+      if (submit) { submit.disabled = true; submit.setAttribute("aria-busy", "true"); }
       try {
         const oldImageURL = editing?.imageURL;
         const imageURL = file ? await upload(file) : editing!.imageURL;
         if (file) pendingImageURL = imageURL;
-        const stockQty = Number($<HTMLInputElement>("#ps").value);
-        const price = Number($<HTMLInputElement>("#pp").value);
-        if (!Number.isInteger(stockQty) || stockQty < 0 || stockQty > 100000) throw new Error("Enter a whole stock quantity between 0 and 100,000.");
-        if (!Number.isFinite(price) || price <= 0 || price > 1000000000) throw new Error("Enter a valid product price.");
-        const data = { name: $<HTMLInputElement>("#pn").value.trim(), price, stockQty, available: stockQty > 0, category: $<HTMLSelectElement>("#pc").value, condition: $<HTMLSelectElement>("#pd").value,
-          description: $<HTMLTextAreaElement>("#px").value.trim(), imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
+        const data = { name, price, stockQty, available: stockQty > 0, category, condition,
+          description, imageURL, sellerId: S.user!.uid, sellerName: S.profile!.fullName };
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
         else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
         productSaved = true;
@@ -109,8 +129,16 @@ export async function sellerPage() {
         if (pendingImageURL && !productSaved) {
           try { await removePublicImage(pendingImageURL); } catch { /* Preserve the original save error. */ }
         }
-        msg.textContent = (er as { code?: string }).code || (er instanceof Error ? er.message : "error");
+        const code = (er as { code?: string }).code || "";
+        msg.textContent = code === "permission-denied"
+          ? "Save blocked by Firestore rules. Confirm your seller role is approved and your profile name is current."
+          : code === "storage/unauthorized"
+            ? "Image upload was blocked by Storage rules. Check seller permissions."
+            : code === "storage/quota-exceeded" || code === "storage/retry-limit-exceeded"
+              ? "Image upload could not finish. Check your connection and try again."
+              : er instanceof Error ? er.message : "Could not save this product. Please try again.";
+        if (submit) { submit.disabled = false; submit.removeAttribute("aria-busy"); }
       }
-    });
+    });;
   } };
 }
