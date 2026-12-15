@@ -99,7 +99,7 @@ export async function sellerPage() {
       wrap.classList.remove("hidden");
       msg.textContent = "";
     });
-    document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
+    document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; } editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
     document.querySelectorAll<HTMLButtonElement>("[data-dl]").forEach((button) => button.addEventListener("click", async () => {
       if (button.disabled || !confirm(t("confirm_del"))) return;
       const product = list.find((item) => item.id === button.dataset.dl);
@@ -136,7 +136,7 @@ export async function sellerPage() {
         button.removeAttribute("aria-busy");
       }
     }));
-    $("#cx")?.addEventListener("click", () => { editing = null; refresh(); });
+    $("#cx")?.addEventListener("click", () => { if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; } editing = null; refresh(); });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const form = ev.currentTarget as HTMLFormElement;
@@ -175,9 +175,21 @@ export async function sellerPage() {
         if (editing) await updateDoc(doc(db, "products", editing.id), { ...data, updatedAt: serverTimestamp() });
         else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
         productSaved = true;
-        if (file && oldImageURL) {
-          try { await removePublicImage(oldImageURL); }
-          catch { toast("Product saved; previous image cleanup needs retry."); }
+        if (file && oldImageURL && editing) {
+          try {
+            const sellerOrders = await getDocs(query(collection(db, "orders"), where("sellerId", "==", S.user!.uid)));
+            const imageUsedInHistory = sellerOrders.docs.some((order) => {
+              const items = order.data().items;
+              return Array.isArray(items) && items.some((item: { productId?: string; imageURL?: string }) =>
+                item?.productId === editing!.id && item?.imageURL === oldImageURL
+              );
+            });
+            if (!imageUsedInHistory) await removePublicImage(oldImageURL);
+          } catch (cleanupError) {
+            // Keep the previous image if history cannot be checked; an order may still reference it.
+            console.warn("Preserved previous product image because order history could not be checked:", cleanupError);
+            toast(tx("Product saved; previous order photos were kept safely.", "পণ্য সংরক্ষিত হয়েছে; আগের অর্ডারের ছবি নিরাপদে রাখা হয়েছে।"));
+          }
         }
         pendingImageURL = undefined;
         if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; }
