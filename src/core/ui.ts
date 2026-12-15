@@ -17,14 +17,15 @@ const closeIcon = '<svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="
 
 function navLink(route: string, key: string, activeRoute: string, mobile = false) {
   const active = route === activeRoute || (route !== "" && activeRoute.startsWith(route + "/"));
-  return `<a href="#/${route}" class="inline-flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"} ${mobile ? "w-full" : ""}" ${active ? 'aria-current="page"' : ""}>${lbl(key)}</a>`;
+  const label = route === "notifications" ? `${lbl(key)}<span data-notification-count class="ml-auto hidden min-h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white"></span>` : lbl(key);
+  return `<a href="#/${route}" class="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"} ${mobile ? "w-full" : ""}" ${active ? 'aria-current="page"' : ""}>${label}</a>`;
 }
 
 export function shell(inner: string, route: string) {
   const primaryNav = links.map(([r, k]) => navLink(r, k, route)).join("");
   const mobileNav = links.map(([r, k]) => navLink(r, k, route, true)).join("");
   const privateLinks: [string, string][] = S.user
-    ? [["dashboard", "dashboard"], ["notifications", "notifications"], ["orders", "my_orders"], ...(hasRole("seller") ? [["seller", "my_products"] as [string, string]] : [])]
+    ? [["dashboard", "dashboard"], ["profile", "profile"], ["notifications", "notifications"], ["orders", "my_orders"], ["mytasks", "my_tasks"], ["deliveries", "my_deliveries"], ...(hasRole("seller") ? [["seller", "my_products"] as [string, string]] : [])]
     : [];
   const accountNav = privateLinks.map(([r, k]) => navLink(r, k, route, true)).join("");
   const authDesktop = S.user
