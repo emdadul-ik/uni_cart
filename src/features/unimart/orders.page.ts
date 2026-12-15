@@ -174,6 +174,7 @@ export async function ordersPage() {
       event.preventDefault();
       const error = form.querySelector<HTMLElement>("[data-review-error]");
       const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (button?.disabled) return;
       if (error) error.textContent = "";
       const comment = (form.elements.namedItem("comment") as HTMLTextAreaElement).value.trim();
       const rating = Number((form.elements.namedItem("rating") as HTMLSelectElement).value);
@@ -186,32 +187,62 @@ export async function ordersPage() {
         if (error) error.textContent = tx("Choose a JPG, PNG or WebP image under 3 MB.", "৩ MB-এর কম JPG, PNG বা WebP ছবি দিন।");
         return;
       }
-      const productId = form.dataset.product!;
-      const orderId = form.dataset.order!;
-      const product = await getDoc(doc(db, "products", productId)).catch(() => null);
-      if (!product?.exists()) {
-        if (error) error.textContent = tx("This product is no longer available.", "পণ্যটি আর পাওয়া যাচ্ছে না।");
+      const productId = form.dataset.product || "";
+      const orderId = form.dataset.order || "";
+      if (!productId || !orderId) {
+        if (error) error.textContent = tx("This order is missing review details. Refresh and try again.", "এই অর্ডারের রিভিউ তথ্য পাওয়া যায়নি। রিফ্রেশ করে আবার চেষ্টা করুন।");
         return;
       }
-      if (product.data().sellerId === uid) {
-        if (error) error.textContent = tx("You cannot review your own product.", "নিজের পণ্যে রিভিউ দিতে পারবেন না।");
-        return;
+      if (button) {
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        button.textContent = tx("Posting...", "পোস্ট হচ্ছে...");
       }
       try {
-        if (button) { button.disabled = true; button.textContent = tx("Posting...", "পোস্ট হচ্ছে..."); }
+        let productLoadFailed = false;
+        const product = await getDoc(doc(db, "products", productId)).catch((loadError) => {
+          productLoadFailed = true;
+          console.error("Could not verify product before review:", loadError);
+          return null;
+        });
+        if (productLoadFailed) {
+          if (error) error.textContent = tx("Network problem. Check your connection and try again.", "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+          return;
+        }
+        if (!product?.exists()) {
+          if (error) error.textContent = tx("This product is no longer available.", "পণ্যটি আর পাওয়া যাচ্ছে না।");
+          return;
+        }
+        if (product.data().sellerId === uid) {
+          if (error) error.textContent = tx("You cannot review your own product.", "নিজের পণ্যে রিভিউ দিতে পারবেন না।");
+          return;
+        }
         const image = photo ? await shrinkPhoto(photo) : "";
-        const reviewId = `${uid}_${productId}`;
+        const reviewId = uid + "_" + productId;
         await setDoc(doc(db, "reviews", reviewId), {
           productId, sellerId: product.data().sellerId, rating, comment,
           reviewerId: uid, reviewerName: S.profile?.fullName || "",
           ...(image ? { image } : {}), orderId, createdAt: serverTimestamp()
         });
-        notify(product.data().sellerId, "A buyer left a review on your product.", "একজন ক্রেতা আপনার পণ্যে রিভিউ দিয়েছেন।", "review", reviewId, "created");
         toast(tx("Review posted successfully.", "রিভিউ সফলভাবে পোস্ট হয়েছে।"));
         window.dispatchEvent(new HashChangeEvent("hashchange"));
-      } catch (err) {
-        if (error) error.textContent = (err as { code?: string; message?: string }).code || tx("Could not post review. Please try again.", "রিভিউ পোস্ট করা যায়নি। আবার চেষ্টা করুন।");
-        if (button) { button.disabled = false; button.textContent = tx("Post review", "রিভিউ পোস্ট করুন"); }
+      } catch (reviewError) {
+        console.error("Product review submission failed:", reviewError);
+        const code = (reviewError as { code?: string })?.code || "";
+        const message = (reviewError as Error)?.message || "";
+        if (error) error.textContent = message.startsWith("photo_")
+          ? tx("The photo could not be processed. Choose another JPG, PNG or WebP image.", "ছবিটি প্রসেস করা যায়নি। অন্য JPG, PNG বা WebP ছবি দিন।")
+          : code === "permission-denied" || code === "already-exists"
+            ? tx("This order is not eligible for review or you have already reviewed this product.", "এই অর্ডারে রিভিউ দেওয়া যাবে না অথবা আপনি আগেই রিভিউ দিয়েছেন।")
+            : code === "unavailable" || code === "deadline-exceeded"
+              ? tx("Network problem. Check your connection and try again.", "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+              : tx("Could not post review. Please try again.", "রিভিউ পোস্ট করা যায়নি। আবার চেষ্টা করুন।");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.removeAttribute("aria-busy");
+          button.textContent = tx("Post review", "রিভিউ পোস্ট করুন");
+        }
       }
     }));
   } };
