@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, setLang, t } from "../../core/i18n";
 import { S, hasRole, refresh } from "../../core/state";
