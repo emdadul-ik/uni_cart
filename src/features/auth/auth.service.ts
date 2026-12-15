@@ -27,16 +27,26 @@ export async function signUpEmail(f: { fullName: string; email: string; phone: s
       }
       throw profileError;
     }
-    // If verification mail delivery fails, keep the completed account so the user can resend it later.
-    await sendEmailVerification(c.user);
+    // Keep the completed account, but return to the signed-out state if verification mail cannot be sent.
+    try { await sendEmailVerification(c.user); }
+    catch (verificationError) {
+      await signOut(auth).catch(() => undefined);
+      throw verificationError;
+    }
   } finally { flags.creating = false; }
 }
 export const loginEmail = (email: string, pw: string) => signInWithEmailAndPassword(auth, email, pw);
 
 export async function continueWithGoogle() {
   const c = await signInWithPopup(auth, new GoogleAuthProvider());
-  const s = await getDoc(doc(db, "users", c.user.uid));
-  if (!s.exists()) await createProfile(c.user, { roles: ["customer"] });
+  try {
+    const profile = await getDoc(doc(db, "users", c.user.uid));
+    if (!profile.exists()) await createProfile(c.user, { roles: ["customer"] });
+  } catch (error) {
+    // Do not leave the browser in an authenticated-but-uninitialized state.
+    await signOut(auth).catch(() => undefined);
+    throw error;
+  }
 }
 export async function resendVerificationEmail() {
   const user = auth.currentUser;
