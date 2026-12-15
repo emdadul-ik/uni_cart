@@ -1,9 +1,43 @@
 import { shell, bindShell } from "./ui";
 import { S, hasRole } from "./state";
 import { t } from "./i18n";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { db } from "./firebase";
 
 type Page = { html: string; bind?: () => void };
 let lastHash = "";
+let notificationWatchUid: string | null = null;
+let notificationWatchToken = 0;
+
+function watchUnreadNotifications(uid: string | null) {
+  if (notificationWatchUid === uid) return;
+  notificationWatchUid = uid;
+  const token = ++notificationWatchToken;
+  if (!uid) {
+    document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
+      el.textContent = "";
+      el.classList.add("hidden");
+    });
+    return;
+  }
+  // Keep the header badge in sync without changing notification read state.
+  const loadCount = async () => {
+    try {
+      const snapshot = await getDocs(query(collection(db, "notifications"), where("userId", "==", uid)));
+      if (token !== notificationWatchToken || notificationWatchUid !== uid) return;
+      const unread = snapshot.docs.reduce((total, item) => total + (item.data().read === true ? 0 : 1), 0);
+      document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
+        el.textContent = unread > 99 ? "99+" : String(unread);
+        el.classList.toggle("hidden", unread === 0);
+        el.classList.toggle("inline-grid", unread > 0);
+        el.setAttribute("aria-label", `${unread} unread notifications`);
+      });
+    } catch (error) {
+      console.error("Could not update notification badge:", error);
+    }
+  };
+  void loadCount();
+}
 
 const PRIVATE = ["dashboard", "profile", "orders", "mytasks", "deliveries", "notifications", "settings", "admin", "seller", "report"];
 const soon = (): Page => ({ html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p class="text-lg font-semibold">${t("soon_t")}</p><a class="btn btn-primary mt-6" href="#/">${t("back_home")}</a></section>` });
@@ -76,6 +110,7 @@ export async function render() {
   } else page = soon();
   app.innerHTML = shell(page.html, route);
   bindShell(); page.bind?.();
+  watchUnreadNotifications(S.user?.uid || null);
   if (location.hash !== lastHash) window.scrollTo(0, 0);
   lastHash = location.hash;
 }
