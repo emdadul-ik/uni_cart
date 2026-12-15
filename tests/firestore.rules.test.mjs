@@ -612,6 +612,43 @@ test("a customer can review a product after a delivered order", async () => {
   }));
 });
 
+test("product reports require a delivered purchase and cannot be edited by customers", async () => {
+  const buyerDb = asUser("buyer");
+  const report = {
+    orderId: "order-delivered",
+    productId: "p1",
+    productName: "Rice",
+    sellerId: "seller",
+    sellerName: "Seller",
+    reporterId: "buyer",
+    reporterName: "Buyer",
+    reason: "bad",
+    details: "The item arrived damaged.",
+    evidence: ["data:image/jpeg;base64,AA=="],
+    status: "open",
+    adminNote: "",
+    createdAt: serverTimestamp()
+  };
+
+  await assertSucceeds(setDoc(doc(buyerDb, "reports", "buyer_p1"), report));
+  await assertFails(setDoc(doc(buyerDb, "reports", "buyer_p1"), report));
+  await assertFails(updateDoc(doc(buyerDb, "reports", "buyer_p1"), {
+    status: "dismissed",
+    adminNote: "Self-approved"
+  }));
+
+  const otherDb = asUser("other");
+  await assertFails(setDoc(doc(otherDb, "reports", "other_p1"), {
+    ...report,
+    reporterId: "other",
+    reporterName: "Other"
+  }));
+
+  const adminDb = asUser("admin");
+  await assertSucceeds(getDoc(doc(adminDb, "reports", "buyer_p1")));
+  await assertFails(getDoc(doc(otherDb, "reports", "buyer_p1")));
+});
+
 test("notification recipients cannot be forged by unrelated users", async () => {
   const db = asUser("buyer");
   await assertFails(setDoc(doc(db, "notifications", "spoofed"), {
