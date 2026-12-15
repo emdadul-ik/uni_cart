@@ -30,13 +30,20 @@ const steps = (status: string) => {
   return `<ol class="mt-7 grid grid-cols-4 gap-1" aria-label="${tx("Task progress", "টাস্কের অগ্রগতি")}">${flow.map((step, index) => `<li class="relative flex min-w-0 flex-col items-center text-center">${index ? `<span class="absolute -left-1/2 top-3 h-0.5 w-full ${index <= current ? "bg-violet-500" : "bg-slate-200"}"></span>` : ""}<span class="relative z-10 grid h-6 w-6 place-items-center rounded-full text-[10px] font-bold ${index <= current ? "bg-violet-600 text-white" : "bg-slate-200 text-slate-500"}">${index < current || (status === "completed" && index === current) ? "✓" : index + 1}</span><span class="mt-2 max-w-full text-[10px] leading-tight ${index === current ? "font-bold text-violet-700" : "text-slate-400"}">${t("ts_" + step)}</span></li>`).join("")}</ol>`;
 };
 const card = (k: Task) => `<a href="#/task?id=${encodeURIComponent(k.id)}" class="card card-interactive group block overflow-hidden !p-0"><div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-violet-50/80 to-white px-5 py-4"><div class="flex flex-wrap items-center gap-2">${tbadge(k.status)}${dueChip(k)}</div><span class="text-xl font-extrabold tracking-tight text-slate-950">${money(k.budget)}</span></div>
-  <div class="p-5"><h3 class="text-base font-extrabold leading-6 text-slate-900 transition group-hover:text-violet-700">${esc(k.title)}</h3><p class="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">${esc(k.description || "")}</p><div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-500"><span>◈ ${tcl(k.category)}</span><span>⌖ ${esc(k.location || "")}</span>${k.deadline ? `<span>◷ ${t("due")} ${esc(k.deadline)}</span>` : ""}</div><span class="mt-4 inline-flex items-center gap-2 text-sm font-bold text-violet-700">${t("apply_task")} <span class="transition group-hover:translate-x-1">→</span></span></div></a>`;
+  <div class="p-5"><h3 class="text-base font-extrabold leading-6 text-slate-900 transition group-hover:text-violet-700">${esc(k.title)}</h3><p class="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">${esc(k.description || "")}</p><div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-500"><span>◈ ${tcl(k.category)}</span><span>⌖ ${esc(k.location || "")}</span>${k.deadline ? `<span>◷ ${t("due")} ${esc(k.deadline)}</span>` : ""}</div><span class="mt-4 inline-flex items-center gap-2 text-sm font-bold text-violet-700">${k.status === "open" ? t("apply_task") : tx("View task details", "টাস্কের বিস্তারিত দেখুন")} <span class="transition group-hover:translate-x-1">→</span></span></div></a>`;
 const docs = <T,>(s: { docs: { id: string; data: () => unknown }[] }) => s.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
 
 export async function unitaskPage() {
-  const all = docs<Task>(await getDocs(query(collection(db, "tasks"), orderBy("createdAt", "desc"), limit(100))).catch(() => ({ docs: [] })));
+  let loadFailed = false;
+  const snapshot = await getDocs(query(collection(db, "tasks"), orderBy("createdAt", "desc"), limit(100))).catch((error) => {
+    loadFailed = true;
+    console.error("Could not load UniTask listings:", error);
+    return null;
+  });
+  const all = snapshot ? docs<Task>(snapshot) : [];
   const q = F.q.toLowerCase();
-  const list = all.filter((k) => k.status !== "cancelled" && (!F.cat || k.category === F.cat) && (!q || (k.title + " " + (k.description || "")).toLowerCase().includes(q)));
+  const list = all.filter((k) => k.status !== "cancelled" && (!F.cat || k.category === F.cat) &&
+    (!q || (k.title + " " + (k.description || "") + " " + (k.location || "") + " " + tcl(k.category)).toLowerCase().includes(q)));
   const opt = (v: string, l: string, c: string) => `<option value="${v}" ${v === c ? "selected" : ""}>${l}</option>`;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -54,8 +61,11 @@ export async function unitaskPage() {
     <select id="fc" class="input min-w-0" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${TCATS.map((c, i) => opt(c, t("tc" + i), F.cat)).join("")}</select><button class="btn btn-primary bg-task hover:bg-violet-800">${t("apply")}</button></form>
     <div class="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="${t("p_cat")}">${[["", t("all_cat")], ...TCATS.map((cat, i) => [cat, t("tc" + i)] as [string, string])].map(([value, label]) => `<button type="button" data-chip="${esc(value)}" aria-pressed="${F.cat === value}" class="shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${F.cat === value ? "border-violet-600 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-violet-300 hover:text-violet-700"}">${label}</button>`).join("")}</div>
     <div class="mt-3 flex items-center justify-between"><p class="text-sm text-slate-500" aria-live="polite">${list.length} ${tx("tasks", "টি টাস্ক")}</p>${S.user ? `<button type="button" id="go" class="btn btn-sm bg-task text-white hover:bg-violet-800 lg:hidden">+ ${t("post_task")}</button>` : ""}</div>
-    <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">${list.map(card).join("") || `<div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center text-slate-500"><p class="font-semibold">${t("no_tasks")}</p><p class="mt-1 text-sm">${tx("Try another category or search term.", "অন্য ক্যাটাগরি বা শব্দ দিয়ে খুঁজে দেখুন।")}</p></div>`}</div></div><aside class="min-w-0">${post}</aside></div></section>`,
+    <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">${loadFailed
+      ? `<div class="col-span-full rounded-2xl border border-rose-200 bg-rose-50 px-6 py-10 text-center text-rose-800" role="alert"><p class="font-semibold">${tx("Tasks could not be loaded.", "টাস্কগুলো লোড করা যায়নি।")}</p><p class="mt-1 text-sm">${tx("Check your connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")}</p><button type="button" id="task-retry" class="btn btn-primary mt-4 bg-task">${t("try_again")}</button></div>`
+      : list.map(card).join("") || `<div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center text-slate-500"><p class="font-semibold">${t("no_tasks")}</p><p class="mt-1 text-sm">${tx("Try another category or search term.", "অন্য ক্যাটাগরি বা শব্দ দিয়ে খুঁজে দেখুন।")}</p></div>`}</div></div><aside class="min-w-0">${post}</aside></div></section>`,
   bind() {
+    $("#task-retry")?.addEventListener("click", () => reload());
     const ap = () => { F.q = $<HTMLInputElement>("#fq").value.trim(); F.cat = $<HTMLSelectElement>("#fc").value; reload(); };
     $<HTMLFormElement>("#fl").addEventListener("submit", (e) => { e.preventDefault(); ap(); }); $("#fc").addEventListener("change", ap);
     document.querySelectorAll<HTMLElement>("[data-chip]").forEach((button) => button.addEventListener("click", () => { $<HTMLSelectElement>("#fc").value = button.dataset.chip || ""; ap(); }));
