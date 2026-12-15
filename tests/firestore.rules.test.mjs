@@ -222,6 +222,36 @@ test("customers cannot change their own privileged roles", async () => {
   }));
 });
 
+test("signup can save validated role interests but cannot grant privileged roles", async () => {
+  const interestedDb = asUser("new-interested-user");
+  await assertSucceeds(setDoc(doc(interestedDb, "users", "new-interested-user"), {
+    uid: "new-interested-user",
+    fullName: "New Student",
+    email: "new-interested-user@example.test",
+    phone: "01700000000",
+    photoURL: "",
+    roles: ["customer"],
+    roleInterests: ["seller", "delivery_partner"],
+    preferredLanguage: "en",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  const invalidDb = asUser("invalid-interest-user");
+  await assertFails(setDoc(doc(invalidDb, "users", "invalid-interest-user"), {
+    uid: "invalid-interest-user",
+    fullName: "Invalid Student",
+    email: "invalid-interest-user@example.test",
+    phone: "01700000000",
+    photoURL: "",
+    roles: ["customer"],
+    roleInterests: ["admin"],
+    preferredLanguage: "en",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
+
 test("a customer can request a role, but the role is not granted immediately", async () => {
   const unverifiedDb = asUser("buyer");
   await assertFails(setDoc(doc(unverifiedDb, "roleRequests", "buyer_seller"), {
