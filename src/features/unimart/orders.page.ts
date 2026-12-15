@@ -108,7 +108,7 @@ const row = (o: O, seller: boolean) => `<article class="card overflow-hidden !p-
   <div class="grid gap-3 p-4 sm:p-5">${o.items.map((item) => itemRow(o, item, seller)).join("")}</div>
   <div class="mx-4 flex items-center justify-between border-t border-slate-100 py-4 sm:mx-5"><span class="text-sm text-slate-500">${t("total")}</span><b class="text-xl">${money(o.totalAmount)}</b></div>
   <p class="mx-4 mb-4 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-500 sm:mx-5">${seller ? `${t("buyer")}: <b class="text-ink">${esc(o.customerName || "")}</b> · ${esc(o.phone || "")}<br>` : ""}${esc(o.deliveryAddress || "")}</p>
-  ${seller && NEXT_STATUSES[o.status]?.length ? `<div class="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50/70 p-4 sm:px-5"><select class="input !w-auto min-w-[10rem] flex-1 sm:flex-none" data-st="${esc(o.id)}" aria-label="${t("update")}">${NEXT_STATUSES[o.status].map((s) => `<option value="${s}">${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}" data-cid="${esc(o.customerId)}">${t("update")}</button></div>` : ""}
+  ${seller && NEXT_STATUSES[o.status]?.length ? `<div class="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50/70 p-4 sm:px-5"><select class="input !w-auto min-w-[10rem] flex-1 sm:flex-none" data-st="${esc(o.id)}" aria-label="${t("update")}">${NEXT_STATUSES[o.status].map((s) => `<option value="${s}">${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}">${t("update")}</button></div>` : ""}
 </article>`;
 
 export async function ordersPage() {
@@ -146,7 +146,7 @@ export async function ordersPage() {
       statusControl.disabled = true;
       try {
         await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid });
-        notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v);
+        // Trusted Firestore triggers send the customer notification after this status change.
         toast(t("update"));
         window.dispatchEvent(new HashChangeEvent("hashchange"));
       } catch (err) {
