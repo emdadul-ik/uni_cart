@@ -1,24 +1,40 @@
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../../core/firebase";
-import { t } from "../../core/i18n";
+import { getLang, t } from "../../core/i18n";
 import { S, refresh } from "../../core/state";
 import { addRole } from "../../core/notify";
 import { removePublicImage, uploadPublicImage } from "../../core/storage";
-import { $, esc, toast } from "../../core/ui";
+import { $, banner, esc, toast } from "../../core/ui";
 import { CATS, Product, catLabel, clearCache, img, money } from "./unimart.page";
 
 let editing: Product | null = null;
 const COND = ["new", "like_new", "good", "fair"];
-const shrink = (f: File) => new Promise<Blob>((ok, no) => {
-  const r = new FileReader(); r.onerror = no;
-  r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
-    const k = Math.min(1, 640 / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
-    c.toBlob((blob) => blob ? ok(blob) : no(new Error("image_encode_failed")), "image/jpeg", 0.75);
-  }; i.src = r.result as string; };
-  r.readAsDataURL(f);
+const shrink = (file: File) => new Promise<Blob>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onerror = () => reject(new Error("image_read_failed"));
+  reader.onload = () => {
+    const image = new Image();
+    image.onerror = () => reject(new Error("image_decode_failed"));
+    image.onload = () => {
+      if (!image.naturalWidth || !image.naturalHeight) { reject(new Error("image_invalid")); return; }
+      const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) { reject(new Error("image_encode_failed")); return; }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob || blob.size === 0 || blob.size > 3 * 1024 * 1024) reject(new Error("image_encode_failed"));
+        else resolve(blob);
+      }, "image/jpeg", 0.75);
+    };
+    image.src = String(reader.result || "");
+  };
+  reader.readAsDataURL(file);
 });
+const tx = (en: string, bn: string) => getLang() === "en" ? en : bn;
 
 async function upload(f: File): Promise<string> {
   return uploadPublicImage("products", S.user!.uid, await shrink(f));
@@ -30,7 +46,16 @@ export async function sellerPage() {
     return { html: `<section class="mx-auto max-w-xl px-4 py-20 text-center"><p class="text-lg">${t("seller_only")}</p><button id="bs" class="btn btn-primary mt-6">${t("become_seller")}</button></section>`,
     bind() { $("#bs").addEventListener("click", async () => { try { const status = await addRole("seller"); toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status)); } catch (error) { toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : "error"); } }); } };
   }
-  const s = await getDocs(query(collection(db, "products"), where("sellerId", "==", S.user!.uid)));
+  let s;
+  try {
+    s = await getDocs(query(collection(db, "products"), where("sellerId", "==", S.user!.uid)));
+  } catch (error) {
+    console.error("Could not load seller products:", error);
+    return {
+      html: `${banner(t("my_products"), tx("Manage your listings and stock.", "আপনার পণ্য ও স্টক পরিচালনা করুন।"), "bg-navy")}<section class="mx-auto max-w-xl px-4 py-12"><div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900" role="alert"><h2 class="font-extrabold">${tx("Products could not be loaded", "পণ্য লোড করা যায়নি")}</h2><p class="mt-2 text-sm">${tx("Check your connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")}</p><button type="button" id="seller-retry" class="btn btn-primary mt-5">${tx("Try again", "আবার চেষ্টা করুন")}</button></div></section>`,
+      bind() { $("#seller-retry")?.addEventListener("click", () => reload()); }
+    };
+  }
   const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }));
   const e = editing, opt = (v: string, l: string, cur?: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
   const rows = list.map((p) => `<article class="card card-interactive flex flex-wrap items-center gap-4 !p-4">${img(p, "h-20 w-20 rounded-2xl border border-slate-100 bg-slate-50 object-cover")}<div class="min-w-0 flex-1"><div class="font-extrabold text-slate-900">${esc(p.name)}</div><div class="mt-1 text-sm font-bold text-blue-700">${money(p.price)}</div><div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"><span>${catLabel(p.category)}</span><span>${Number.isInteger(p.stockQty) ? `Stock: ${p.stockQty}` : "Stock not configured"}</span><span class="rounded-full px-2 py-1 font-semibold ${p.available ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}">${t(p.available ? "in_stock" : "out_stock")}</span></div></div>
