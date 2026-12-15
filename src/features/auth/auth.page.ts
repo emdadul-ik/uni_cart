@@ -24,7 +24,10 @@ const err = (e: unknown) => {
   const error = e as { code?: string; message?: string };
   if (error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") return;
   const message = error.code && MSG[error.code];
-  show(message ? tx(message[0], message[1]) : error.message || error.code || String(e), true);
+  const fallback = error.code
+    ? tx("Sign-in could not be completed. Please try again.", "সাইন-ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন।")
+    : error.message || String(e);
+  show(message ? tx(message[0], message[1]) : fallback, true);
 };
 const ok = (message: string) => show(message, false);
 const busy = (on: boolean) => {
@@ -40,8 +43,28 @@ const field = (id: string, label: string, type = "text", extra = "") => {
   return `<label class="grid gap-1.5 text-sm font-semibold">${label}<span class="relative block"><input id="${id}" type="${type}" class="input ${password ? "pr-11" : ""}" required ${extra}>${password ? `<button type="button" data-eye class="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-slate-400 transition hover:text-brand" aria-label="${tx("Show password", "পাসওয়ার্ড দেখুন")}"><svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>` : ""}</span></label>`;
 };
 const done = () => { location.hash = "#/profile"; };
+const ROLE_OPTIONS = ["seller", "task_provider", "delivery_partner"];
+const roleChoices = () => ROLE_OPTIONS.map((role) => `<label class="group cursor-pointer">
+  <input type="checkbox" value="${role}" class="role peer sr-only">
+  <span class="flex min-h-12 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-blue-300 peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:text-blue-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500">
+    <span class="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-black text-slate-500">${role === "seller" ? "S" : role === "task_provider" ? "T" : "D"}</span>
+    ${t("r_" + role)}
+  </span>
+</label>`).join("");
+
 const bindCommon = () => {
-  $("#gg").addEventListener("click", () => continueWithGoogle().then(done).catch(err));
+  const googleButton = $("#gg") as HTMLButtonElement;
+  googleButton.addEventListener("click", async () => {
+    if (googleButton.disabled) return;
+    googleButton.disabled = true;
+    googleButton.setAttribute("aria-busy", "true");
+    try { await continueWithGoogle(); done(); }
+    catch (error) { err(error); }
+    finally {
+      googleButton.disabled = false;
+      googleButton.removeAttribute("aria-busy");
+    }
+  });
   document.querySelectorAll<HTMLElement>("[data-eye]").forEach((button) => button.addEventListener("click", () => {
     const input = button.parentElement?.querySelector("input");
     if (!input) return;
@@ -79,7 +102,11 @@ export function signupPage() {
     return { html: `<section class="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-16"><div class="grid overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,.09)] lg:grid-cols-[.9fr_1.1fr]"><aside class="relative isolate hidden overflow-hidden bg-gradient-to-br from-[#101d3a] via-violet-950 to-indigo-900 p-10 text-white lg:flex lg:flex-col lg:justify-between"><div class="soft-grid absolute inset-0 -z-10 opacity-60"></div><div><span class="text-2xl font-black tracking-tight">UniCart<span class="text-violet-300">.</span></span><div class="mt-16 inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-violet-100">JOIN THE CAMPUS COMMUNITY</div><h2 class="mt-5 text-4xl font-extrabold leading-tight">${t("hero_title")}</h2><p class="mt-4 max-w-sm text-sm leading-7 text-violet-100/85">${t("hero_sub")}</p></div><div class="flex gap-3 text-xs font-semibold text-violet-100"><span>✓ UniMart</span><span>✓ UniTask</span><span>✓ UniDelivery</span></div></aside><div class="p-5 sm:p-9 lg:p-12"><div class="mx-auto max-w-md"><span class="section-kicker">GET STARTED</span><h1 class="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">${t("create_acc")}</h1><p class="mt-2 text-sm text-slate-500">Create one account for all campus services.</p><div class="mt-6">${gBtn}
     <form id="f" class="grid gap-3">${field("fn", t("full_name"), "text", 'autocomplete="name" maxlength="60"')}${field("em", t("email"), "email", 'autocomplete="email"')}${field("ph", t("phone"), "tel", 'autocomplete="tel"')}
     ${field("pw", t("password"), "password", 'minlength="6" autocomplete="new-password"')}${field("pw2", t("confirm_pw"), "password", 'minlength="6" autocomplete="new-password"')}
-    <p class="rounded-xl bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-800">${t("verify_email_role_note")}</p>
+    <fieldset class="grid gap-2">
+      <legend class="text-sm font-semibold text-slate-700">${t("also_i_want")}</legend>
+      <div class="grid gap-2 sm:grid-cols-3">${roleChoices()}</div>
+      <p class="text-xs leading-5 text-slate-500">${t("verify_email_role_note")}</p>
+    </fieldset>
     <p id="msg" role="alert" aria-live="polite"></p><button id="sb" class="btn btn-primary">${SPIN}${t("signup")}</button>
     <p class="text-center text-xs leading-5 text-slate-500">${tx("By signing up you agree to our", "সাইনআপ করে আপনি আমাদের")} <a class="font-semibold text-brand hover:underline" href="#/terms">${tx("Terms", "শর্তাবলী")}</a> ${tx("and", "ও")} <a class="font-semibold text-brand hover:underline" href="#/privacy">${tx("Privacy Policy", "গোপনীয়তা নীতি")}</a>.</p></form>
     <p class="mt-4 text-sm text-slate-600">${t("have_account")} <a class="font-semibold text-brand" href="#/login">${t("login")}</a></p></div></div></div></section>`,
@@ -89,9 +116,16 @@ export function signupPage() {
     $<HTMLFormElement>("#f").addEventListener("submit", async (event) => {
       event.preventDefault();
       if ($<HTMLInputElement>("#pw").value !== $<HTMLInputElement>("#pw2").value) return err(new Error(t("pw_mismatch")));
+      const phone = value("ph");
+      const digits = phone.replace(/\D/g, "");
+      if (!/^[0-9+() -]{6,30}$/.test(phone) || digits.length < 6 || digits.length > 15) {
+        show(tx("Enter a valid phone number with 6–15 digits.", "৬–১৫ সংখ্যার একটি সঠিক ফোন নম্বর দিন।"), true);
+        return;
+      }
+      const roleInterests = Array.from(document.querySelectorAll<HTMLInputElement>(".role:checked")).map((checkbox) => checkbox.value);
       busy(true);
       try {
-        await signUpEmail({ fullName: value("fn"), email: value("em"), phone: value("ph"), password: $<HTMLInputElement>("#pw").value });
+        await signUpEmail({ fullName: value("fn"), email: value("em"), phone, password: $<HTMLInputElement>("#pw").value, roleInterests });
         done();
       } catch (error) { err(error); }
       finally { busy(false); }
