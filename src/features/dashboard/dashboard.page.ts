@@ -146,11 +146,27 @@ export function profilePage() {
       const reader = new FileReader();
       reader.onload = () => {
         const preview = $<HTMLImageElement>("#profile-preview");
+        preview.onerror = () => {
+          message.textContent = getLang() === "bn" ? "ছবিটি খোলা যায়নি। অন্য ছবি দিন।" : "This image could not be opened. Choose another file.";
+          photoInput.value = "";
+          if (p?.photoURL) {
+            preview.src = p.photoURL;
+            preview.classList.remove("hidden");
+            $("#profile-fallback")?.classList.add("hidden");
+          } else {
+            preview.classList.add("hidden");
+            $("#profile-fallback")?.classList.remove("hidden");
+          }
+          preview.onerror = null;
+        };
         preview.src = String(reader.result || "");
         preview.classList.remove("hidden");
         $("#profile-fallback")?.classList.add("hidden");
       };
-      reader.onerror = () => { message.textContent = getLang() === "bn" ? "ছবিটি preview করা যায়নি। অন্য ছবি দিন।" : "Could not preview this image. Choose another file."; photoInput.value = ""; };
+      reader.onerror = () => {
+        message.textContent = getLang() === "bn" ? "ছবিটি preview করা যায়নি। অন্য ছবি দিন।" : "Could not preview this image. Choose another file.";
+        photoInput.value = "";
+      };
       reader.readAsDataURL(file);
     });
     $<HTMLFormElement>("#pf").addEventListener("submit", async (e) => {
@@ -158,8 +174,12 @@ export function profilePage() {
       if (saveButton.disabled) return;
       const fullName = $<HTMLInputElement>("#fn").value.trim();
       const phone = $<HTMLInputElement>("#ph").value.trim();
-      if (!fullName || fullName.length > 60 || phone.length > 30 || /[\\u0000-\\u001f]/.test(phone)) {
-        message.textContent = getLang() === "bn" ? "নাম অবশ্যই দিতে হবে (সর্বোচ্চ ৬০ অক্ষর); ফোন নম্বর সর্বোচ্চ ৩০ অক্ষর হতে পারবে।" : "Enter a name (up to 60 characters); phone must be 30 characters or fewer.";
+      const phoneDigits = phone.replace(/\\D/g, "");
+      const validPhone = !phone || (/^[0-9+() -]{6,30}$/.test(phone) && phoneDigits.length >= 6 && phoneDigits.length <= 15);
+      if (!fullName || fullName.length > 60 || !validPhone || /[\\u0000-\\u001f]/.test(phone)) {
+        message.textContent = getLang() === "bn"
+          ? "নাম অবশ্যই দিতে হবে (সর্বোচ্চ ৬০ অক্ষর); ফোন নম্বর দিলে ৬–১৫টি সংখ্যা দিন।"
+          : "Enter a name (up to 60 characters); if adding a phone, use 6–15 digits.";
         return;
       }
       saveButton.disabled = true;
@@ -176,7 +196,18 @@ export function profilePage() {
         if (S.profile) Object.assign(S.profile, data);
         setLang(data.preferredLanguage as "en" | "bn"); toast(t("saved")); refresh();
       } catch (error) {
-        message.textContent = error instanceof Error ? error.message : "error";
+        console.error("Could not save profile:", error);
+        const code = (error as { code?: string })?.code || (error as Error)?.message || "";
+        message.textContent = code === "permission-denied"
+          ? getLang() === "bn" ? "প্রোফাইল আপডেটের অনুমতি নেই। আবার লগইন করুন।" : "Profile update permission was denied. Sign in again and retry."
+          : code === "storage_not_configured"
+            ? getLang() === "bn" ? "ছবি সংরক্ষণের Storage সেটআপ নেই। পরে আবার চেষ্টা করুন।" : "Image storage is not configured yet. Please try again later."
+            : code === "invalid_image" || code.startsWith("image_")
+              ? getLang() === "bn" ? "ছবিটি প্রসেস করা যায়নি। অন্য JPG, PNG বা WebP ছবি দিন।" : "The image could not be processed. Choose another JPG, PNG or WebP file."
+              : code === "unavailable" || code === "deadline-exceeded"
+                ? getLang() === "bn" ? "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।" : "Network problem. Check your connection and retry."
+                : getLang() === "bn" ? "প্রোফাইল সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" : "Could not save your profile. Please try again.";
+      } finally {
         saveButton.disabled = false;
         saveButton.textContent = t("save");
       }
