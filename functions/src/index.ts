@@ -102,6 +102,7 @@ export const createCheckout = onCall(
         sellerId: string;
         name: string;
         price: number;
+        imageURL: string;
         qty: number;
         stockQty: number;
         remainingStock: number;
@@ -163,6 +164,7 @@ export const createCheckout = onCall(
           sellerId: product.sellerId,
           name: product.name,
           price,
+          imageURL: typeof product.imageURL === "string" ? product.imageURL : "",
           qty: item.qty,
           stockQty,
           remainingStock: reservation.remainingStock,
@@ -187,6 +189,7 @@ export const createCheckout = onCall(
             productId: item.productId,
             name: item.name,
             price: item.price,
+            imageURL: item.imageURL,
             qty: item.qty
           }],
           totalAmount: item.price * item.qty,
