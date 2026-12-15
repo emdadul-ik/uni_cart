@@ -740,14 +740,16 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       allow read: if true;
 
+      // Any active signed-in user may review a product, but sellers cannot
+      // review their own products. A user can create only one review per product.
       allow create: if safeDocId(reviewId)
         && active()
         && request.resource.data.keys().hasAll([
-          'orderId', 'productId', 'sellerId', 'rating', 'comment',
+          'productId', 'sellerId', 'rating', 'comment',
           'reviewerId', 'reviewerName', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
-          'orderId', 'productId', 'sellerId', 'rating', 'comment',
+          'productId', 'sellerId', 'rating', 'comment',
           'reviewerId', 'reviewerName', 'createdAt'
         ])
         && reviewId == request.auth.uid + '_' + request.resource.data.productId
@@ -760,11 +762,9 @@ service cloud.firestore {
         && request.resource.data.comment is string
         && request.resource.data.comment.size() <= 400
         && request.resource.data.createdAt is timestamp
-        && purchasedOrder(
-          request.resource.data.orderId,
-          request.resource.data.productId,
-          request.resource.data.sellerId
-        );
+        && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+        && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.sellerId
+          == request.resource.data.sellerId;
 
       allow update: if false;
       allow delete: if isAdmin();
