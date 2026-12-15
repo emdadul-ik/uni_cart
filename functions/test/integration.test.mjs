@@ -220,7 +220,7 @@ test("trusted checkout validates price and stock, is atomic/idempotent, and emit
     ]
   };
   const orderCountBefore = (await db.collection("orders").where("customerId", "==", buyerUid).get()).size;
-  assertCallableError(await callFunction("createCheckout", buyerToken, atomicFailure), "FAILED_PRECONDITION");
+  assertCallableError(await callFunction("createCheckout", buyerToken, atomicFailure), "RESOURCE_EXHAUSTED");
   assert.equal((await db.collection("products").doc(productId).get()).get("stockQty"), 3);
   assert.equal((await db.collection("orders").where("customerId", "==", buyerUid).get()).size, orderCountBefore);
 
