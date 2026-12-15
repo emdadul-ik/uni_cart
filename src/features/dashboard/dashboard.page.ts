@@ -201,7 +201,7 @@ export async function notificationsPage() {
           <p class="mt-1 whitespace-pre-line text-sm leading-6 ${n.read ? "text-slate-700" : "font-semibold text-slate-900"}">${esc(message)}</p>
           <p class="mt-2 text-xs text-slate-400">${esc(dateLabel(n))}</p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
-            <a href="${notificationTarget(n)}" class="btn btn-primary !min-h-9 !px-3 !py-1.5 text-xs">${getLang() === "bn" ? "বিস্তারিত দেখুন" : "View details"} <span aria-hidden="true">→</span></a>
+            <a href="${notificationTarget(n)}" data-notification-open="${esc(n.id)}" class="btn btn-primary !min-h-9 !px-3 !py-1.5 text-xs">${getLang() === "bn" ? "বিস্তারিত দেখুন" : "View details"} <span aria-hidden="true">→</span></a>
             ${n.read ? "" : `<button type="button" data-mark-read="${esc(n.id)}" class="btn btn-ghost !min-h-9 !px-3 !py-1.5 text-xs">${getLang() === "bn" ? "পড়া হয়েছে" : "Mark as read"}</button>`}
           </div>
         </div>
@@ -239,6 +239,24 @@ export async function notificationsPage() {
         if (empty) empty.hidden = visible > 0 || list.length === 0;
       };
       document.querySelectorAll<HTMLButtonElement>("[data-notification-filter]").forEach((button) => button.addEventListener("click", () => filterNotifications(button.dataset.notificationFilter === "unread" ? "unread" : "all")));
+      document.querySelectorAll<HTMLAnchorElement>("[data-notification-open]").forEach((link) => {
+        link.addEventListener("click", async (event) => {
+          const id = link.dataset.notificationOpen;
+          const item = list.find((notification) => notification.id === id);
+          if (!id || !item || item.read || link.dataset.opening === "true") return;
+          event.preventDefault();
+          link.dataset.opening = "true";
+          link.setAttribute("aria-disabled", "true");
+          try {
+            await updateDoc(doc(db, "notifications", id), { read: true });
+          } catch (error) {
+            console.error("Could not mark notification as read:", error);
+            toast(getLang() === "bn" ? "নোটিফিকেশনটি পড়া হয়েছে হিসেবে সংরক্ষণ করা যায়নি।" : "Could not mark this notification as read.");
+          }
+          // Navigation remains available even if the read-state update fails.
+          location.hash = link.getAttribute("href") || "#/dashboard";
+        });
+      });
       document.querySelectorAll<HTMLButtonElement>("[data-mark-read]").forEach((button) => {
         button.addEventListener("click", async () => {
           const id = button.dataset.markRead;
