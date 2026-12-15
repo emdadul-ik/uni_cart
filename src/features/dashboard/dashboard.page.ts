@@ -7,21 +7,53 @@ import { uploadPublicImage } from "../../core/storage";
 import { checkEmailVerified, resendVerificationEmail } from "../auth/auth.service";
 import { addRole } from "../../core/notify";
 
-const shrink = (f: File) => new Promise<Blob>((ok, no) => {
-  const r = new FileReader(); r.onerror = no;
-  r.onload = () => { const i = new Image(); i.onerror = no; i.onload = () => {
-    const k = Math.min(1, 256 / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = i.width * k; c.height = i.height * k; c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
-    c.toBlob((blob) => blob ? ok(blob) : no(new Error("image_encode_failed")), "image/jpeg", 0.8);
-  }; i.src = r.result as string; };
-  r.readAsDataURL(f);
+const shrink = (file: File) => new Promise<Blob>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onerror = () => reject(new Error("image_read_failed"));
+  reader.onload = () => {
+    const image = new Image();
+    image.onerror = () => reject(new Error("image_decode_failed"));
+    image.onload = () => {
+      if (!image.naturalWidth || !image.naturalHeight) { reject(new Error("image_invalid")); return; }
+      const scale = Math.min(1, 256 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) { reject(new Error("image_encode_failed")); return; }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob || blob.size === 0 || blob.size > 3 * 1024 * 1024) reject(new Error("image_encode_failed"));
+        else resolve(blob);
+      }, "image/jpeg", 0.8);
+    };
+    image.src = String(reader.result || "");
+  };
+  reader.readAsDataURL(file);
 });
 
-const count = async (col: string, uid: string, field = "customerId") => (await getDocs(query(collection(db, col), where(field, "==", uid))).catch(() => null))?.size ?? 0;
+const count = async (col: string, uid: string, field = "customerId") => {
+  try {
+    return (await getDocs(query(collection(db, col), where(field, "==", uid)))).size;
+  } catch (error) {
+    console.error("Could not load dashboard count:", { collection: col, error });
+    throw error;
+  }
+};
 
 export async function dashboardPage() {
   const uid = S.user!.uid, name = S.profile?.fullName || S.user!.displayName || "";
-  const [o, k, d] = await Promise.all([count("orders", uid), count("tasks", uid), count("deliveries", uid)]);
+  let counts: [number, number, number];
+  try {
+    counts = await Promise.all([count("orders", uid), count("tasks", uid), count("deliveries", uid)]) as [number, number, number];
+  } catch (error) {
+    console.error("Could not load dashboard summary:", error);
+    return {
+      html: `${banner(t("dashboard"), t("recent"), "bg-navy")}<section class="mx-auto max-w-xl px-4 py-12"><div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900" role="alert"><h2 class="font-extrabold">${getLang() === "bn" ? "ড্যাশবোর্ড লোড করা যায়নি" : "Dashboard could not be loaded"}</h2><p class="mt-2 text-sm leading-6">${getLang() === "bn" ? "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।" : "Check your connection and try again."}</p><button type="button" id="dashboard-retry" class="btn btn-primary mt-5">${getLang() === "bn" ? "আবার চেষ্টা করুন" : "Try again"}</button></div></section>`,
+      bind() { $("#dashboard-retry")?.addEventListener("click", () => refresh()); }
+    };
+  }
+  const [o, k, d] = counts;
   const links: [string, string][] = [["orders", "my_orders"], ["mytasks", "my_tasks"], ["deliveries", "my_deliveries"], ["notifications", "notifications"], ["profile", "profile"]];
   const roleChoices = ([["seller", t("become_seller")], ["task_provider", t("become_provider")], ["delivery_partner", t("become_partner")]] as [string, string][]).filter(([role]) => !hasRole(role));
   if (hasRole("seller")) links.push(["seller", "my_products"]);
