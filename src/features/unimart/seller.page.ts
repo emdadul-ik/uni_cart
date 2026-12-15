@@ -52,7 +52,7 @@ export async function sellerPage() {
   } catch (error) {
     console.error("Could not load seller products:", error);
     return {
-      html: `${banner(t("my_products"), tx("Manage your listings and stock.", "আপনার পণ্য ও স্টক পরিচালনা করুন।"), "bg-navy")}<section class="mx-auto max-w-xl px-4 py-12"><div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900" role="alert"><h2 class="font-extrabold">${tx("Products could not be loaded", "পণ্য লোড করা যায়নি")}</h2><p class="mt-2 text-sm">${tx("Check your connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")}</p><button type="button" id="seller-retry" class="btn btn-primary mt-5">${tx("Try again", "আবার চেষ্টা করুন")}</button></div></section>`,
+      html: `${banner(t("my_products"), tx("${tx("Manage your listings and stock.", "আপনার পণ্য ও স্টক পরিচালনা করুন।")}", "আপনার পণ্য ও স্টক পরিচালনা করুন।"), "bg-navy")}<section class="mx-auto max-w-xl px-4 py-12"><div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900" role="alert"><h2 class="font-extrabold">${tx("Products could not be loaded", "পণ্য লোড করা যায়নি")}</h2><p class="mt-2 text-sm">${tx("Check your connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")}</p><button type="button" id="seller-retry" class="btn btn-primary mt-5">${tx("Try again", "আবার চেষ্টা করুন")}</button></div></section>`,
       bind() { $("#seller-retry")?.addEventListener("click", () => reload()); }
     };
   }
@@ -60,16 +60,16 @@ export async function sellerPage() {
   const e = editing, opt = (v: string, l: string, cur?: string) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`;
   const rows = list.map((p) => `<article class="card card-interactive flex flex-wrap items-center gap-4 !p-4">${img(p, "h-20 w-20 rounded-2xl border border-slate-100 bg-slate-50 object-cover")}<div class="min-w-0 flex-1"><div class="font-extrabold text-slate-900">${esc(p.name)}</div><div class="mt-1 text-sm font-bold text-blue-700">${money(p.price)}</div><div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"><span>${catLabel(p.category)}</span><span>${Number.isInteger(p.stockQty) ? `Stock: ${p.stockQty}` : "Stock not configured"}</span><span class="rounded-full px-2 py-1 font-semibold ${p.available ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}">${t(p.available ? "in_stock" : "out_stock")}</span></div></div>
     <div class="flex gap-2 text-sm"><button class="btn btn-ghost !px-3 !py-2" data-ed="${esc(p.id)}">${t("edit")}</button><button class="btn btn-ghost !px-3 !py-2 text-red-600" data-dl="${esc(p.id)}">${t("delete")}</button></div></article>`).join("");
-  return { html: `<section class="mx-auto max-w-7xl px-5 py-10 sm:px-8"><div class="mb-8"><span class="section-kicker">SELLER STUDIO</span><h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${t("my_products")}</h1><p class="mt-2 text-sm text-slate-500">Manage your listings, pricing and available stock.</p></div><div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_400px]"><div><div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">${t("my_products")}</h2><span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">${list.length} items</span></div><div class="grid gap-4">${rows || `<p class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">${t("no_my_products")}</p>`}</div></div>
-    <form id="pf" class="card grid h-fit gap-4 border-slate-200/70 !p-5 shadow-[0_18px_55px_rgba(15,23,42,.07)] sm:!p-6"><div><span class="section-kicker">PRODUCT EDITOR</span><h2 class="mt-2 text-xl font-extrabold tracking-tight text-slate-950">${t(e ? "edit_product" : "add_product")}</h2><p class="mt-1 text-xs leading-5 text-slate-500">Add clear details and a good photo to help buyers.</p></div>
+  return { html: `<section class="mx-auto max-w-7xl px-5 py-10 sm:px-8"><div class="mb-8"><span class="section-kicker">SELLER STUDIO</span><h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${t("my_products")}</h1><p class="mt-2 text-sm text-slate-500">${tx("Manage your listings, pricing and available stock.", "আপনার পণ্য, দাম ও স্টক পরিচালনা করুন।")}</p></div><div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_400px]"><div><div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">${t("my_products")}</h2><span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">${list.length} items</span></div><div class="grid gap-4">${rows || `<p class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">${t("no_my_products")}</p>`}</div></div>
+    <form id="pf" class="card grid h-fit gap-4 border-slate-200/70 !p-5 shadow-[0_18px_55px_rgba(15,23,42,.07)] sm:!p-6"><div><span class="section-kicker">PRODUCT EDITOR</span><h2 class="mt-2 text-xl font-extrabold tracking-tight text-slate-950">${t(e ? "edit_product" : "add_product")}</h2><p class="mt-1 text-xs leading-5 text-slate-500">${tx("Add clear details and a good photo to help buyers.", "ক্রেতাদের জন্য পরিষ্কার বিবরণ ও ভালো ছবি যোগ করুন।")}</p></div>
     <label class="grid gap-1 text-sm font-medium">${t("p_name")}<input id="pn" class="input" required maxlength="80" value="${esc(e?.name || "")}"></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_price")}<input id="pp" type="number" min="1" max="1000000000" step="0.01" class="input" required value="${e?.price ?? ""}"></label>
-    <label class="grid gap-1 text-sm font-medium">Stock quantity (enter the actual available quantity)<input id="ps" type="number" min="0" max="100000" step="1" class="input" required value="${Number.isInteger(e?.stockQty) ? e!.stockQty : ""}"></label>
+    <label class="grid gap-1 text-sm font-medium">${tx("Stock quantity (enter the actual available quantity)", "স্টকের পরিমাণ (বর্তমানে যতটি আছে লিখুন)")}<input id="ps" type="number" min="0" max="100000" step="1" class="input" required value="${Number.isInteger(e?.stockQty) ? e!.stockQty : ""}"></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_cat")}<select id="pc" class="input">${CATS.map((c, i) => opt(c, t("c" + i), e?.category)).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${t("cond")}<select id="pd" class="input">${COND.map((c) => opt(c, t("cn_" + c), e?.condition || "new")).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<textarea id="px" class="input" rows="3" maxlength="500">${esc(e?.description || "")}</textarea></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_photo")}<input id="pi" type="file" accept="image/jpeg,image/png,image/webp" class="input" ${e ? "" : "required"}></label>
-    <div id="photo-preview-wrap" class="${e?.imageURL ? "" : "hidden"} rounded-2xl border border-slate-200 bg-slate-50 p-3"><div class="mb-2 text-xs font-bold text-slate-500">IMAGE PREVIEW</div><img id="photo-preview" src="${e?.imageURL ? esc(e.imageURL) : ""}" alt="Product image preview" class="mx-auto max-h-48 w-full rounded-xl object-contain"><p id="photo-preview-note" class="mt-2 text-center text-xs text-slate-500">${e?.imageURL ? "Current product photo. Choose another image to replace it." : "Selected product photo preview."}</p></div>
+    <div id="photo-preview-wrap" class="${e?.imageURL ? "" : "hidden"} rounded-2xl border border-slate-200 bg-slate-50 p-3"><div class="mb-2 text-xs font-bold text-slate-500">${tx("IMAGE PREVIEW", "ছবির প্রিভিউ")}</div><img id="photo-preview" src="${e?.imageURL ? esc(e.imageURL) : ""}" alt="Product image preview" class="mx-auto max-h-48 w-full rounded-xl object-contain"><p id="photo-preview-note" class="mt-2 text-center text-xs text-slate-500">${e?.imageURL ? "${tx("Current product photo. Choose another image to replace it.", "বর্তমান পণ্যের ছবি। পরিবর্তন করতে নতুন ছবি নির্বাচন করুন।")}" : "${tx("Selected product photo preview.", "নির্বাচিত পণ্যের ছবির প্রিভিউ।")}"}</p></div>
     <p id="msg" role="alert" aria-live="polite" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
   bind() {
     let previewURL: string | null = null;
@@ -103,7 +103,7 @@ export async function sellerPage() {
     document.querySelectorAll<HTMLButtonElement>("[data-dl]").forEach((button) => button.addEventListener("click", async () => {
       if (button.disabled || !confirm(t("confirm_del"))) return;
       const product = list.find((item) => item.id === button.dataset.dl);
-      if (!product) { toast("Product not found. Refresh and try again."); return; }
+      if (!product) { toast(tx("Product not found. Refresh and try again.", "পণ্যটি পাওয়া যায়নি। রিফ্রেশ করে আবার চেষ্টা করুন।")); return; }
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
       try {
@@ -154,12 +154,12 @@ export async function sellerPage() {
       const price = Number($<HTMLInputElement>("#pp").value);
       const fail = (message: string) => { msg.textContent = message; };
 
-      if (!name || name.length > 80) { fail("Product name is required (maximum 80 characters)."); return; }
-      if (!Number.isFinite(price) || price <= 0 || price > 1000000000) { fail("Enter a valid price greater than 0."); return; }
-      if (!Number.isInteger(stockQty) || stockQty < 0 || stockQty > 100000) { fail("Enter a whole stock quantity between 0 and 100,000."); return; }
-      if (!(CATS as readonly string[]).includes(category)) { fail("Please select a valid product category."); return; }
-      if (!COND.includes(condition)) { fail("Please select a valid product condition."); return; }
-      if (description.length > 500) { fail("Description must be 500 characters or fewer."); return; }
+      if (!name || name.length > 80) { fail(tx("Product name is required (maximum 80 characters).", "পণ্যের নাম দিতে হবে (সর্বোচ্চ ৮০ অক্ষর)।")); return; }
+      if (!Number.isFinite(price) || price <= 0 || price > 1000000000) { fail(tx("Enter a valid price greater than 0.", "০-এর বেশি সঠিক দাম লিখুন।")); return; }
+      if (!Number.isInteger(stockQty) || stockQty < 0 || stockQty > 100000) { fail(tx("Enter a whole stock quantity between 0 and 100,000.", "০ থেকে ১,০০,০০০-এর মধ্যে পূর্ণসংখ্যা স্টক লিখুন।")); return; }
+      if (!(CATS as readonly string[]).includes(category)) { fail(tx("Please select a valid product category.", "সঠিক পণ্যের ক্যাটাগরি নির্বাচন করুন।")); return; }
+      if (!COND.includes(condition)) { fail(tx("Please select a valid product condition.", "পণ্যের সঠিক অবস্থা নির্বাচন করুন।")); return; }
+      if (description.length > 500) { fail(tx("Description must be 500 characters or fewer.", "বিবরণ সর্বোচ্চ ৫০০ অক্ষরের হতে পারবে।")); return; }
       if (!editing && !file) { fail(t("bad_img")); return; }
       if (file && (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024)) { fail(t("bad_img")); return; }
 
@@ -200,12 +200,14 @@ export async function sellerPage() {
         }
         const code = (er as { code?: string }).code || "";
         msg.textContent = code === "permission-denied"
-          ? "Save blocked by Firestore rules. Confirm your seller role is approved and your profile name is current."
+          ? tx("Save blocked by permissions. Confirm your seller role is approved and your profile is current.", "অনুমতি না থাকায় সংরক্ষণ করা যায়নি। সেলার রোল অনুমোদিত এবং প্রোফাইল সঠিক কি না দেখুন।")
           : code === "storage/unauthorized"
-            ? "Image upload was blocked by Storage rules. Check seller permissions."
-            : code === "storage/quota-exceeded" || code === "storage/retry-limit-exceeded"
-              ? "Image upload could not finish. Check your connection and try again."
-              : er instanceof Error ? er.message : "Could not save this product. Please try again.";
+            ? tx("Image upload was blocked by Storage permissions.", "Storage অনুমতির কারণে ছবি আপলোড করা যায়নি।")
+            : code === "storage/quota-exceeded" || code === "storage/retry-limit-exceeded" || code === "unavailable"
+              ? tx("Image upload could not finish. Check your connection and try again.", "ছবি আপলোড সম্পন্ন হয়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+              : code === "invalid_image" || (er instanceof Error && er.message.startsWith("image_"))
+                ? tx("The image could not be processed. Choose another JPG, PNG or WebP file.", "ছবিটি প্রসেস করা যায়নি। অন্য JPG, PNG বা WebP ছবি দিন।")
+                : tx("Could not save this product. Please try again.", "পণ্য সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।");
         if (submit) { submit.disabled = false; submit.removeAttribute("aria-busy"); }
       }
     });
