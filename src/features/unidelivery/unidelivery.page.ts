@@ -197,7 +197,7 @@ export function unideliveryPage() {
 
       const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim();
       const size = $<HTMLSelectElement>("#sz").value;
-      const phoneDigits = (value: string) => value.replace(/\\D/g, "");
+      const phoneDigits = (value: string) => value.replace(/\D/g, "");
       const validPhone = (value: string) => /^[0-9+() -]{6,30}$/.test(value) &&
         phoneDigits(value).length >= 6 && phoneDigits(value).length <= 15;
       if (!validPhone(v("sp")) || !validPhone(v("rp"))) {
