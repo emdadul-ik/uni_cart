@@ -752,6 +752,88 @@ export const deleteUserAccount = onCall(
 );
 
 
+export const deleteSellerProduct = onCall(
+  { region: "asia-south1", maxInstances: 3, enforceAppCheck: enforceCallableAppCheck },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in before managing products.");
+
+    const productId = request.data?.productId;
+    if (typeof productId !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(productId)) {
+      throw new HttpsError("invalid-argument", "A valid product ID is required.");
+    }
+
+    const productRef = db.collection("products").doc(productId);
+    const outcome = await db.runTransaction(async (transaction) => {
+      const profileRef = db.collection("users").doc(uid);
+      const [profileSnapshot, productSnapshot] = await Promise.all([
+        transaction.get(profileRef),
+        transaction.get(productRef)
+      ]);
+      const roles = profileSnapshot.get("roles");
+      if (!profileSnapshot.exists || profileSnapshot.get("suspended") === true ||
+          !Array.isArray(roles) || !roles.includes("seller")) {
+        throw new HttpsError("permission-denied", "Approved seller access is required.");
+      }
+      if (!productSnapshot.exists) {
+        return { deleted: true, archived: false, imageURL: "" };
+      }
+      if (productSnapshot.get("sellerId") !== uid) {
+        throw new HttpsError("permission-denied", "You can only manage your own products.");
+      }
+
+      const sellerOrders = await transaction.get(
+        db.collection("orders").where("sellerId", "==", uid)
+      );
+      const hasOrderHistory = sellerOrders.docs.some((order) => {
+        const items = order.get("items");
+        return Array.isArray(items) && items.some((item) =>
+          item && typeof item === "object" &&
+          (item as { productId?: unknown }).productId === productId
+        );
+      });
+
+      if (hasOrderHistory) {
+        transaction.update(productRef, {
+          stockQty: 0,
+          available: false,
+          archived: true,
+          updatedAt: FieldValue.serverTimestamp()
+        });
+        return { deleted: false, archived: true, imageURL: "" };
+      }
+
+      const imageURL = productSnapshot.get("imageURL");
+      transaction.delete(productRef);
+      return { deleted: true, archived: false, imageURL: typeof imageURL === "string" ? imageURL : "" };
+    });
+
+    if (outcome.archived) {
+      return { deleted: false, archived: true, imageDeleted: false };
+    }
+
+    if (!outcome.imageURL.startsWith("https://firebasestorage.googleapis.com/")) {
+      return { deleted: true, archived: false, imageDeleted: true };
+    }
+
+    try {
+      const parsed = new URL(outcome.imageURL);
+      const objectMarker = parsed.pathname.indexOf("/o/");
+      if (objectMarker < 0) return { deleted: true, archived: false, imageDeleted: false };
+      const objectPath = decodeURIComponent(parsed.pathname.slice(objectMarker + 3));
+      if (!objectPath.startsWith(`products/${uid}/`)) {
+        return { deleted: true, archived: false, imageDeleted: false };
+      }
+      await getStorage().bucket().file(objectPath).delete({ ignoreNotFound: true });
+      return { deleted: true, archived: false, imageDeleted: true };
+    } catch (error) {
+      console.error("Seller product was deleted but its image cleanup failed:", error);
+      return { deleted: true, archived: false, imageDeleted: false };
+    }
+  }
+);
+
+
 export const adminDeleteProduct = onCall(
   { region: "asia-south1", maxInstances: 3, enforceAppCheck: enforceCallableAppCheck },
   async (request) => {
