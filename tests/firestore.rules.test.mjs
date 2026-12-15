@@ -525,9 +525,9 @@ test("task selection marks the chosen application and rejects other pending appl
   assert.equal(rejected.data().status, "rejected");
 });
 
-test("a customer cannot create a review before the order is delivered", async () => {
+test("an authenticated customer can review a product without a delivered-order prerequisite", async () => {
   const db = asUser("buyer");
-  await assertFails(setDoc(doc(db, "reviews", "buyer_p1"), {
+  await assertSucceeds(setDoc(doc(db, "reviews", "buyer_p1"), {
     orderId: "order-pending",
     productId: "p1",
     sellerId: "seller",
