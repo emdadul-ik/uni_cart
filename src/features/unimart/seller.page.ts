@@ -43,8 +43,36 @@ export async function sellerPage() {
     <label class="grid gap-1 text-sm font-medium">${t("cond")}<select id="pd" class="input">${COND.map((c) => opt(c, t("cn_" + c), e?.condition || "new")).join("")}</select></label>
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<textarea id="px" class="input" rows="3" maxlength="500">${esc(e?.description || "")}</textarea></label>
     <label class="grid gap-1 text-sm font-medium">${t("p_photo")}<input id="pi" type="file" accept="image/jpeg,image/png,image/webp" class="input" ${e ? "" : "required"}></label>
-    <p id="msg" role="alert" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
+    <div id="photo-preview-wrap" class="${e?.imageURL ? "" : "hidden"} rounded-2xl border border-slate-200 bg-slate-50 p-3"><div class="mb-2 text-xs font-bold text-slate-500">IMAGE PREVIEW</div><img id="photo-preview" src="${e?.imageURL ? esc(e.imageURL) : ""}" alt="Product image preview" class="mx-auto max-h-48 w-full rounded-xl object-contain"><p id="photo-preview-note" class="mt-2 text-center text-xs text-slate-500">${e?.imageURL ? "Current product photo. Choose another image to replace it." : "Selected product photo preview."}</p></div>
+    <p id="msg" role="alert" aria-live="polite" class="text-sm text-red-600"></p><div class="flex gap-2"><button class="btn btn-primary flex-1">${t("save")}</button>${e ? `<button type="button" id="cx" class="btn btn-ghost">${t("cancel")}</button>` : ""}</div></form></section>`,
   bind() {
+    let previewURL: string | null = null;
+    const photoInput = $<HTMLInputElement>("#pi");
+    photoInput.addEventListener("change", () => {
+      const file = photoInput.files?.[0];
+      const msg = $("#msg");
+      const wrap = $("#photo-preview-wrap");
+      const preview = $<HTMLImageElement>("#photo-preview");
+      const note = $("#photo-preview-note");
+      if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; }
+      if (!file) {
+        if (editing?.imageURL) { preview.src = editing.imageURL; wrap.classList.remove("hidden"); note.textContent = "Current product photo. Choose another image to replace it."; }
+        else wrap.classList.add("hidden");
+        return;
+      }
+      if (!/^image\\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
+        photoInput.value = "";
+        msg.textContent = t("bad_img");
+        if (editing?.imageURL) { preview.src = editing.imageURL; wrap.classList.remove("hidden"); }
+        else wrap.classList.add("hidden");
+        return;
+      }
+      previewURL = URL.createObjectURL(file);
+      preview.src = previewURL;
+      note.textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
+      wrap.classList.remove("hidden");
+      msg.textContent = "";
+    });
     document.querySelectorAll<HTMLElement>("[data-ed]").forEach((b) => b.addEventListener("click", () => { editing = list.find((x) => x.id === b.dataset.ed)!; refresh(); window.scrollTo(0, 0); }));
     document.querySelectorAll<HTMLButtonElement>("[data-dl]").forEach((b) => b.addEventListener("click", async () => {
       if (!confirm(t("confirm_del")) || b.disabled) return;
