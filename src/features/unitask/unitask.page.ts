@@ -60,7 +60,7 @@ export async function unitaskPage() {
     <div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_380px]"><div class="min-w-0"><form id="fl" class="grid min-w-0 gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_210px_auto]"><input id="fq" type="search" class="input min-w-0" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}">
     <select id="fc" class="input min-w-0" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${TCATS.map((c, i) => opt(c, t("tc" + i), F.cat)).join("")}</select><button class="btn btn-primary bg-task hover:bg-violet-800">${t("apply")}</button></form>
     <div class="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="${t("p_cat")}">${[["", t("all_cat")], ...TCATS.map((cat, i) => [cat, t("tc" + i)] as [string, string])].map(([value, label]) => `<button type="button" data-chip="${esc(value)}" aria-pressed="${F.cat === value}" class="shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${F.cat === value ? "border-violet-600 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-violet-300 hover:text-violet-700"}">${label}</button>`).join("")}</div>
-    <div class="mt-3 flex items-center justify-between"><p class="text-sm text-slate-500" aria-live="polite">${list.length} ${tx("tasks", "টি টাস্ক")}</p>${S.user ? `<button type="button" id="go" class="btn btn-sm bg-task text-white hover:bg-violet-800 lg:hidden">+ ${t("post_task")}</button>` : ""}</div>
+    <div class="mt-3 flex items-center justify-between"><p class="text-sm text-slate-500" aria-live="polite">${loadFailed ? tx("Task list unavailable", "টাস্ক তালিকা পাওয়া যাচ্ছে না") : `${list.length} ${tx("tasks", "টি টাস্ক")}`}</p>${S.user ? `<button type="button" id="go" class="btn btn-sm bg-task text-white hover:bg-violet-800 lg:hidden">+ ${t("post_task")}</button>` : ""}</div>
     <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">${loadFailed
       ? `<div class="col-span-full rounded-2xl border border-rose-200 bg-rose-50 px-6 py-10 text-center text-rose-800" role="alert"><p class="font-semibold">${tx("Tasks could not be loaded.", "টাস্কগুলো লোড করা যায়নি।")}</p><p class="mt-1 text-sm">${tx("Check your connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")}</p><button type="button" id="task-retry" class="btn btn-primary mt-4 bg-task">${t("try_again")}</button></div>`
       : list.map(card).join("") || `<div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center text-slate-500"><p class="font-semibold">${t("no_tasks")}</p><p class="mt-1 text-sm">${tx("Try another category or search term.", "অন্য ক্যাটাগরি বা শব্দ দিয়ে খুঁজে দেখুন।")}</p></div>`}</div></div><aside class="min-w-0">${post}</aside></div></section>`,
@@ -101,8 +101,13 @@ export async function unitaskPage() {
 }
 
 export async function taskPage(id: string) {
-  const s = await getDoc(doc(db, "tasks", id)).catch(() => null);
-  if (!s || !s.exists()) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p>${t("no_tasks")}</p><a class="btn btn-primary mt-6" href="#/unitask">UniTask</a></section>` };
+  let loadFailed = false;
+  const s = await getDoc(doc(db, "tasks", id)).catch((error) => {
+    loadFailed = true;
+    console.error("Could not load UniTask details:", error);
+    return null;
+  });
+  if (!s || !s.exists()) return { html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p class="text-lg font-semibold">${loadFailed ? tx("Task details could not be loaded.", "টাস্কের বিস্তারিত লোড করা যায়নি।") : t("no_tasks")}</p>${loadFailed ? `<button type="button" id="task-detail-retry" class="btn btn-primary mt-6 bg-task">${t("try_again")}</button>` : ""}<a class="btn btn-ghost mt-6" href="#/unitask">UniTask</a></section>`, bind() { $("#task-detail-retry")?.addEventListener("click", () => reload()); } };
   const k = { id, ...(s.data() as Omit<Task, "id">) }, uid = S.user?.uid, owner = uid === k.customerId, prov = uid === k.providerId;
   let apps: App[] = [], applied = false;
   if (owner) apps = docs<App>(await getDocs(query(collection(db, "taskApplications"), where("taskId", "==", id), where("customerId", "==", uid))).catch(() => ({ docs: [] })));
@@ -198,6 +203,7 @@ export async function taskPage(id: string) {
         toast(error instanceof Error && error.message === "email_verification_required"
           ? t("verify_email_required")
           : tx("Could not send your role request. Please try again.", "রোলের অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।"));
+      } finally {
         button.disabled = false;
         button.removeAttribute("aria-busy");
       }
