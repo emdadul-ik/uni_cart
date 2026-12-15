@@ -26,7 +26,7 @@ export function signupPage() {
     ${field("pw", t("password"), "password", 'minlength="6" autocomplete="new-password"')}${field("pw2", t("confirm_pw"), "password", 'minlength="6" autocomplete="new-password"')}
     <p class="text-xs text-slate-500">${t("verify_email_role_note")}</p>
     <p id="msg" role="alert"></p><button class="btn btn-primary">${t("signup")}</button></form>
-    <p class="mt-4 text-sm text-slate-600">${t("have_account")} <a class="font-semibold text-brand" href="#/login">${t("login")}</a></p></div></div></section>`,
+    <p class="mt-4 text-sm text-slate-600">${t("have_account")} <a class="font-semibold text-brand" href="#/login">${t("login")}</a></p></div></div></div></section>`,
   bind() {
     const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim();
     $("#gg").addEventListener("click", () => continueWithGoogle().then(done).catch(err));
