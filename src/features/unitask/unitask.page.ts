@@ -162,18 +162,18 @@ export async function taskPage(id: string) {
       if (!message) { feedback.textContent = tx("Please add a short message with your application.", "আবেদনের সঙ্গে সংক্ষিপ্ত একটি বার্তা লিখুন।"); return; }
       if (button) button.disabled = true;
       try {
-        await setDoc(doc(db, "taskApplications", \`\${id}_\${S.user!.uid}\`), {
+        await setDoc(doc(db, "taskApplications", `${id}_${S.user!.uid}`), {
           taskId: id, taskTitle: k.title, customerId: k.customerId, providerId: S.user!.uid,
           providerName: S.profile?.fullName || "", message, status: "pending", createdAt: serverTimestamp()
         });
-        notify(k.customerId, \`New application for "\${k.title}".\`, \`"\${k.title}" কাজে নতুন আবেদন এসেছে।\`, "taskApplication", \`\${id}_\${S.user!.uid}\`, "pending");
+        notify(k.customerId, `New application for "${k.title}".`, `"${k.title}" কাজে নতুন আবেদন এসেছে।`, "taskApplication", `${id}_${S.user!.uid}`, "pending");
         toast(t("applied")); reload();
       } catch (error) {
         console.error("Could not submit UniTask application:", error);
         feedback.textContent = tx("Your application could not be sent. Please try again.", "আপনার আবেদন পাঠানো যায়নি। আবার চেষ্টা করুন।");
         if (button) button.disabled = false;
       }
-    });;
+    });
   } };
 }
 export async function myTasksPage() {
