@@ -740,8 +740,8 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       allow read: if true;
 
-      // Any active signed-in user may review a product, but sellers cannot
-      // review their own products. A user can create only one review per product.
+      // Customers may post one review per product. Sellers cannot review their own products.
+      // An optional compressed customer photo is stored with the review.
       allow create: if safeDocId(reviewId)
         && active()
         && request.resource.data.keys().hasAll([
@@ -749,7 +749,7 @@ service cloud.firestore {
           'reviewerId', 'reviewerName', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
-          'productId', 'sellerId', 'rating', 'comment',
+          'productId', 'sellerId', 'rating', 'comment', 'image', 'orderId',
           'reviewerId', 'reviewerName', 'createdAt'
         ])
         && reviewId == request.auth.uid + '_' + request.resource.data.productId
@@ -762,6 +762,11 @@ service cloud.firestore {
         && request.resource.data.comment is string
         && request.resource.data.comment.size() <= 400
         && request.resource.data.createdAt is timestamp
+        && (!('image' in request.resource.data)
+          || (safeImage(request.resource.data.image)
+            && request.resource.data.image.size() <= 450000))
+        && (!('orderId' in request.resource.data)
+          || request.resource.data.orderId is string)
         && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
         && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.sellerId
           == request.resource.data.sellerId;
