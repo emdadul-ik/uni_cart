@@ -26,7 +26,8 @@ const err = (e: unknown) => {
   const message = error.code && MSG[error.code];
   const fallback = error.code
     ? tx("Sign-in could not be completed. Please try again.", "সাইন-ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন।")
-    : error.message || String(e);
+    : error.message === t("pw_mismatch") ? error.message
+      : tx("Sign-in could not be completed. Please try again.", "সাইন-ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন।");
   show(message ? tx(message[0], message[1]) : fallback, true);
 };
 const ok = (message: string) => show(message, false);
@@ -34,6 +35,7 @@ const busy = (on: boolean) => {
   const button = document.getElementById("sb") as HTMLButtonElement | null;
   if (!button) return;
   button.disabled = on;
+  button.setAttribute("aria-busy", String(on));
   button.querySelector("[data-sp]")?.classList.toggle("hidden", !on);
 };
 const SPIN = `<svg data-sp class="hidden h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
@@ -83,12 +85,15 @@ export function loginPage() {
     <p class="mt-4 text-sm text-slate-600">${t("no_account")} <a class="font-semibold text-brand" href="#/signup">${t("signup")}</a></p></div></div></div></section>`,
   bind() {
     bindCommon();
+    let submitting = false;
     $<HTMLFormElement>("#f").addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (submitting) return;
+      submitting = true;
       busy(true);
       try { await loginEmail($<HTMLInputElement>("#em").value.trim(), $<HTMLInputElement>("#pw").value); done(); }
       catch (error) { err(error); }
-      finally { busy(false); }
+      finally { submitting = false; busy(false); }
     });
     const resetButton = $("#fp") as HTMLButtonElement;
     resetButton.addEventListener("click", async () => {
@@ -120,8 +125,15 @@ export function signupPage() {
   bind() {
     bindCommon();
     const value = (id: string) => $<HTMLInputElement>("#" + id).value.trim();
+    let submitting = false;
     $<HTMLFormElement>("#f").addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (submitting) return;
+      const fullName = value("fn");
+      if (!fullName || fullName.length > 60) {
+        show(tx("Enter your name (up to 60 characters).", "আপনার নাম লিখুন (সর্বোচ্চ ৬০ অক্ষর)।"), true);
+        return;
+      }
       if ($<HTMLInputElement>("#pw").value !== $<HTMLInputElement>("#pw2").value) return err(new Error(t("pw_mismatch")));
       const phone = value("ph");
       const digits = phone.replace(/\D/g, "");
@@ -130,12 +142,13 @@ export function signupPage() {
         return;
       }
       const roleInterests = Array.from(document.querySelectorAll<HTMLInputElement>(".role:checked")).map((checkbox) => checkbox.value);
+      submitting = true;
       busy(true);
       try {
-        await signUpEmail({ fullName: value("fn"), email: value("em"), phone, password: $<HTMLInputElement>("#pw").value, roleInterests });
+        await signUpEmail({ fullName, email: value("em"), phone, password: $<HTMLInputElement>("#pw").value, roleInterests });
         done();
       } catch (error) { err(error); }
-      finally { busy(false); }
+      finally { submitting = false; busy(false); }
     });
   } };
 }
