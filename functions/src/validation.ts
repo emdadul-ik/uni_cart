@@ -36,7 +36,9 @@ export function parseCheckoutPayload(value: unknown): CheckoutPayload {
     throw new Error("invalid_delivery_address");
   }
 
-  if (!/^[0-9+() -]{6,30}$/.test(phone)) {
+  const phoneDigits = phone.replace(/\D/g, "");
+  if (!/^[0-9+() -]{6,30}$/.test(phone) ||
+      phoneDigits.length < 6 || phoneDigits.length > 15) {
     throw new Error("invalid_phone");
   }
 
