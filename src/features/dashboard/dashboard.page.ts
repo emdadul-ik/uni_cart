@@ -346,19 +346,25 @@ export async function notificationsPage() {
         button.addEventListener("click", async () => {
           const id = button.dataset.markRead;
           if (!id) return;
+          if (button.disabled) return;
           button.disabled = true;
+          button.setAttribute("aria-busy", "true");
           try {
             await updateDoc(doc(db, "notifications", id), { read: true });
             refresh();
           } catch (error) {
+            console.error("Could not mark notification as read:", error);
             button.disabled = false;
-            toast(error instanceof Error ? error.message : "error");
+            button.removeAttribute("aria-busy");
+            toast(getLang() === "bn" ? "নোটিফিকেশনটি পড়া হয়েছে হিসেবে সংরক্ষণ করা যায়নি।" : "Could not mark this notification as read.");
           }
         });
       });
       $("#notif-mark-all")?.addEventListener("click", async () => {
         const button = $<HTMLButtonElement>("#notif-mark-all");
+        if (button.disabled) return;
         button.disabled = true;
+        button.setAttribute("aria-busy", "true");
         try {
           const unreadItems = list.filter((n) => !n.read);
           for (let index = 0; index < unreadItems.length; index += 400) {
@@ -371,8 +377,10 @@ export async function notificationsPage() {
           toast(getLang() === "bn" ? "সব নোটিফিকেশন পড়া হয়েছে" : "All notifications marked as read");
           refresh();
         } catch (error) {
+          console.error("Could not mark all notifications as read:", error);
           button.disabled = false;
-          toast(error instanceof Error ? error.message : "error");
+          button.removeAttribute("aria-busy");
+          toast(getLang() === "bn" ? "সব নোটিফিকেশন পড়া হয়েছে হিসেবে সংরক্ষণ করা যায়নি।" : "Could not mark all notifications as read.");
         }
       });
     }
