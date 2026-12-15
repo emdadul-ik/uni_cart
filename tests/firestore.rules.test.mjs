@@ -168,6 +168,11 @@ test("users cannot delete only their Firestore profile", async () => {
   await assertFails(deleteDoc(doc(db, "users", "buyer")));
 });
 
+test("sellers must use the trusted product removal flow", async () => {
+  const sellerDb = asUser("seller");
+  await assertFails(deleteDoc(doc(sellerDb, "products", "p1")));
+});
+
 test("unsafe document IDs are rejected for new marketplace products", async () => {
   const db = asUser("seller");
   await assertFails(setDoc(doc(db, "products", "bad product id"), product("seller")));
