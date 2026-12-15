@@ -79,7 +79,8 @@ document.documentElement.lang = lang;
 export const getLang = () => lang;
 
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => {
-  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"   marketplace_label: ["CAMPUS MARKETPLACE", "ক্যাম্পাস মার্কেটপ্লেস"], listed_products: ["Listed products", "তালিকাভুক্ত পণ্য"], products_in_market: ["Discover everyday essentials from your campus community.", "ক্যাম্পাস কমিউনিটির দৈনন্দিন প্রয়োজনীয় পণ্য খুঁজে নিন।"], campus_focused: ["Made for campus life", "ক্যাম্পাস জীবনের জন্য"], easy_discovery: ["Easy product discovery", "সহজে পণ্য খুঁজুন"], student_marketplace: ["Student marketplace", "শিক্ষার্থীদের মার্কেটপ্লেস"], start_exploring: ["Start exploring", "খুঁজে দেখা শুরু করুন"], shop_now: ["Shop your essentials", "প্রয়োজনীয় পণ্য কিনুন"], find_everyday: ["Find what you need, all in one place.", "প্রয়োজনীয় সবকিছু এক জায়গায় খুঁজুন।"], refine_search: ["DISCOVER WITH EASE", "সহজে পণ্য খুঁজুন"], find_right_product: ["Find the right product", "আপনার প্রয়োজনীয় পণ্য খুঁজুন"], smart_filters: ["Search · Filter · Sort", "সার্চ · ফিল্টার · সাজান"], browse_categories: ["Browse by category", "ক্যাটাগরি অনুযায়ী দেখুন"], image_coming_soon: ["PHOTO COMING SOON", "ছবি শীঘ্রই যুক্ত হবে"], campus_seller: ["Campus seller", "ক্যাম্পাসের বিক্রেতা"],
+};
   return entities[c];
 });
 export const t = (k: string) => D[k] ? D[k][lang === "en" ? 0 : 1] : escapeHtml(k);
