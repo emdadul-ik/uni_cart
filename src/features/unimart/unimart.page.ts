@@ -155,42 +155,102 @@ function checkoutRequestId(uid: string, fingerprint: string): string {
 }
 
 export function cartPage() {
-  const c = getCart(), total = c.reduce((s, i) => s + i.price * i.qty, 0);
+  const c = getCart();
+  const total = c.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const itemCount = c.reduce((sum, item) => sum + item.qty, 0);
   const createCheckout = httpsCallable<{
     checkoutId: string;
     items: Array<{ productId: string; qty: number; expectedPrice: number }>;
     deliveryAddress: string;
     phone: string;
   }, { orderIds: string[]; totalAmount: number; replayed: boolean }>(functions, "createCheckout");
-  const rows = c.map((i) => `<div class="card flex items-center gap-3 !p-3">${img(i, "h-16 w-16 rounded-lg object-cover")}<div class="flex-1"><div class="font-semibold">${esc(i.name)}</div><div class="text-sm text-slate-500">${money(i.price)}</div></div>
-    <div class="flex items-center gap-2"><button class="btn btn-ghost !px-3 !py-1" data-q="${encodeURIComponent(i.id)}:-1" aria-label="-">−</button><span>${i.qty}</span><button class="btn btn-ghost !px-3 !py-1" data-q="${encodeURIComponent(i.id)}:1" aria-label="+">+</button></div>
-    <button class="text-sm text-red-600" data-q="${encodeURIComponent(i.id)}:${-i.qty}">${t("remove")}</button></div>`).join("");
-  const form = S.user ? `<form id="co" class="card grid gap-3"><label class="grid gap-1 text-sm font-medium">${t("addr")}<input id="ad" class="input" required maxlength="120"></label>
-    <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" required value="${esc(S.profile?.phone || "")}"></label><p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary">${t("checkout")}</button></form>`
-    : `<div class="card"><p>${t("login_to_order")}</p><a href="#/login" class="btn btn-primary mt-3">${t("login")}</a></div>`;
-  return { html: `${banner(t("cart"))}<section class="mx-auto max-w-3xl px-4 py-8">${c.length ? `<div class="grid gap-3">${rows}</div><div class="my-5 flex justify-between text-xl font-extrabold"><span>${t("total")}</span><span>${money(total)}</span></div>${form}` : `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><p class="text-slate-500">${t("cart_empty")}</p><a href="#/unimart" class="btn btn-primary mt-4">${t("continue_shop")}</a></div>`}</section>`,
+
+  const rows = c.map((item) => `<article class="group grid grid-cols-[5rem_minmax(0,1fr)] gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm transition hover:border-blue-200 hover:shadow-md sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4 sm:p-4">
+    <a href="#/product?id=${encodeURIComponent(item.id)}" class="block overflow-hidden rounded-xl bg-slate-50">${img(item, "aspect-square h-20 w-20 object-cover transition duration-300 group-hover:scale-105 sm:h-24 sm:w-24")}</a>
+    <div class="min-w-0">
+      <a href="#/product?id=${encodeURIComponent(item.id)}" class="line-clamp-2 font-bold leading-5 text-slate-900 hover:text-blue-700">${esc(item.name)}</a>
+      <p class="mt-1 text-sm font-semibold text-blue-700">${money(item.price)} <span class="font-normal text-slate-400">/ ${t("each")}</span></p>
+      <p class="mt-1 text-xs text-slate-500">${t("sold_by")}: ${esc(item.sellerId)}</p>
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-3 sm:hidden">
+        <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-lg font-semibold hover:bg-white disabled:opacity-40" data-q="${encodeURIComponent(item.id)}:-1" aria-label="Decrease quantity" ${item.qty <= 1 ? "disabled" : ""}>−</button>
+          <span class="min-w-8 text-center text-sm font-bold tabular-nums">${item.qty}</span>
+          <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-lg font-semibold hover:bg-white disabled:opacity-40" data-q="${encodeURIComponent(item.id)}:1" aria-label="Increase quantity" ${item.qty >= 20 ? "disabled" : ""}>+</button>
+        </div>
+        <b class="text-sm font-extrabold text-slate-900">${money(item.price * item.qty)}</b>
+      </div>
+      <button type="button" class="mt-2 text-xs font-semibold text-rose-600 underline decoration-rose-200 underline-offset-4 hover:text-rose-800 sm:hidden" data-q="${encodeURIComponent(item.id)}:${-item.qty}">${t("remove")}</button>
+    </div>
+    <div class="hidden min-w-28 flex-col items-end gap-2 sm:flex">
+      <b class="text-base font-extrabold tabular-nums text-slate-900">${money(item.price * item.qty)}</b>
+      <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+        <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-lg font-semibold hover:bg-white disabled:opacity-40" data-q="${encodeURIComponent(item.id)}:-1" aria-label="Decrease quantity" ${item.qty <= 1 ? "disabled" : ""}>−</button>
+        <span class="min-w-8 text-center text-sm font-bold tabular-nums">${item.qty}</span>
+        <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-lg font-semibold hover:bg-white disabled:opacity-40" data-q="${encodeURIComponent(item.id)}:1" aria-label="Increase quantity" ${item.qty >= 20 ? "disabled" : ""}>+</button>
+      </div>
+      <button type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-800" data-q="${encodeURIComponent(item.id)}:${-item.qty}">${t("remove")}</button>
+    </div>
+  </article>`).join("");
+
+  const form = S.user ? `<form id="co" class="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div><h2 class="text-lg font-extrabold text-slate-900">${t("addr")}</h2><p class="mt-1 text-xs leading-5 text-slate-500">Please provide accurate delivery details so the seller can complete your order.</p></div>
+    <label class="grid gap-1.5 text-sm font-semibold">${t("addr")}<textarea id="ad" class="input min-h-20 resize-y" required minlength="5" maxlength="120" placeholder="Hall, building, room and nearby landmark"></textarea><span class="text-xs font-normal text-slate-500">5–120 characters</span></label>
+    <label class="grid gap-1.5 text-sm font-semibold">${t("phone")}<input id="ph" type="tel" inputmode="tel" autocomplete="tel" class="input" required maxlength="30" value="${esc(S.profile?.phone || "")}" placeholder="+8801XXXXXXXXX"></label>
+    <p id="msg" role="alert" aria-live="polite" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"></p>
+    <button class="btn btn-primary w-full justify-center !py-3 text-sm font-bold shadow-lg shadow-blue-900/10" type="submit">${t("checkout")} · ${money(total)}</button>
+    <p class="text-center text-xs leading-5 text-slate-500">Your final price and stock are checked securely before the order is confirmed.</p>
+  </form>` : `<div class="rounded-2xl border border-blue-100 bg-blue-50/70 p-5"><h2 class="font-bold text-slate-900">${t("login_to_order")}</h2><p class="mt-1 text-sm text-slate-600">Sign in to provide delivery details and place your order.</p><a href="#/login" class="btn btn-primary mt-4 inline-flex">${t("login")}</a></div>`;
+
+  return { html: `${banner(t("cart"))}<section class="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
+    <div class="mb-7 flex flex-wrap items-end justify-between gap-3"><div><span class="section-kicker">YOUR SHOPPING BAG</span><h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${t("cart")}</h1><p class="mt-1 text-sm text-slate-500">${itemCount} items · ${c.length} different products</p></div><a href="#/unimart" class="text-sm font-bold text-blue-700 hover:text-blue-900">← ${t("continue_shop")}</a></div>
+    ${c.length ? `<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div class="grid gap-3">${rows}<div class="flex items-center justify-between rounded-xl border border-dashed border-slate-300 px-4 py-3 text-sm"><span class="text-slate-500"> ${itemCount} total units</span><a href="#/unimart" class="font-bold text-blue-700">${t("continue_shop")}</a></div></div>
+      <aside class="grid gap-4 lg:sticky lg:top-5"><div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_12px_36px_rgba(15,23,42,.06)]"><h2 class="text-lg font-extrabold text-slate-900">Order summary</h2><div class="mt-4 flex items-center justify-between text-sm"><span class="text-slate-500">Subtotal (${itemCount} items)</span><b class="tabular-nums text-slate-900">${money(total)}</b></div><div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span class="font-bold text-slate-800">${t("total")}</span><b class="text-2xl font-extrabold tracking-tight text-slate-950">${money(total)}</b></div><p class="mt-2 text-xs leading-5 text-slate-500">Delivery charges, if applicable, are confirmed separately.</p></div>${form}</aside>
+    </div>` : `<div class="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center shadow-sm"><div class="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-blue-50 text-3xl text-blue-700" aria-hidden="true">🛒</div><h2 class="mt-5 text-xl font-extrabold text-slate-900">${t("cart_empty")}</h2><p class="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">Explore products for your everyday campus needs and add your favourites here.</p><a href="#/unimart" class="btn btn-primary mt-6 inline-flex">${t("continue_shop")}</a></div>`}
+  </section>`,
   bind() {
-    document.querySelectorAll<HTMLElement>("[data-q]").forEach((b) => b.addEventListener("click", () => { const [encodedId, d] = b.dataset.q!.split(":"); try { changeQty(decodeURIComponent(encodedId), +d); } catch { return; } }));
-    $<HTMLFormElement>("#co")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    document.querySelectorAll<HTMLElement>("[data-q]").forEach((button) => button.addEventListener("click", () => {
+      const [encodedId, amount] = button.dataset.q!.split(":");
+      try { changeQty(decodeURIComponent(encodedId), Number(amount)); }
+      catch { toast("Could not update this cart item."); }
+    }));
+
+    $<HTMLFormElement>("#co")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const formElement = $<HTMLFormElement>("#co");
+      const submit = formElement.querySelector<HTMLButtonElement>('button[type="submit"]');
+      const message = $<HTMLElement>("#msg");
+      const address = $<HTMLTextAreaElement>("#ad").value.trim();
+      const phone = $<HTMLInputElement>("#ph").value.trim();
+      const showError = (value: string) => {
+        message.textContent = value;
+        message.classList.remove("hidden");
+      };
+      message.textContent = "";
+      message.classList.add("hidden");
+      if (!address || address.length < 5 || address.length > 120 || !phone || phone.length > 30) {
+        showError("Please enter a valid delivery address and phone number.");
+        return;
+      }
+      if (!c.length || c.length > 15) {
+        showError("Your cart is empty or exceeds the 15-product checkout limit.");
+        return;
+      }
+      if (submit) { submit.disabled = true; submit.setAttribute("aria-busy", "true"); submit.textContent = "Checking stock and placing order…"; }
       try {
-
-        const address = $<HTMLInputElement>("#ad").value.trim();
-        const phone = $<HTMLInputElement>("#ph").value.trim();
-        if (!address || address.length > 120 || !phone || phone.length > 30) throw new Error("invalid_delivery_details");
-
-        if (c.length > 15) throw new Error("Please place up to 15 different products per order batch.");
-        // Never trust localStorage prices or seller IDs: re-read every product before checkout.
+        // Re-read product documents; local cart values are never authoritative.
         const verified = await Promise.all(c.map(async (item) => {
           const productSnap = await getDoc(doc(db, "products", item.id));
-          if (!productSnap.exists()) throw new Error("product_unavailable");
+          if (!productSnap.exists()) throw new Error("One or more products are no longer available.");
           const product = productSnap.data();
           if (product.available !== true || typeof product.price !== "number" ||
-              product.price <= 0 || typeof product.sellerId !== "string" ||
-              typeof product.name !== "string" || !Number.isInteger(item.qty) ||
-              item.qty < 1 || item.qty > 20) throw new Error("product_unavailable");
+              !Number.isFinite(product.price) || product.price <= 0 ||
+              typeof product.sellerId !== "string" || typeof product.name !== "string" ||
+              !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 20) {
+            throw new Error(`"${String(product.name || item.name)}" is currently unavailable.`);
+          }
           if (!Number.isInteger(product.stockQty) || product.stockQty < 0) {
-            throw new Error(`Inventory is not configured for "${product.name}". Ask the seller to set the actual stock count.`);
+            throw new Error(`Stock is not configured for "${product.name}". Please contact the seller.`);
           }
           if (product.stockQty < item.qty) {
             throw new Error(`Not enough stock for "${product.name}". Available: ${product.stockQty}.`);
@@ -199,9 +259,7 @@ export function cartPage() {
         }));
 
         const refreshedDetails = verified.map(({ item, product }) => ({
-          id: item.id,
-          name: product.name,
-          price: product.price,
+          id: item.id, name: product.name, price: product.price,
           imageURL: typeof product.imageURL === "string" ? product.imageURL : "",
           sellerId: product.sellerId
         }));
@@ -210,33 +268,33 @@ export function cartPage() {
         );
         if (cartNeedsReview) {
           updateCartDetails(refreshedDetails);
-          toast(t("cart_prices_updated"));
+          showError("Product details or prices changed. Please review your cart and submit again.");
+          if (submit) { submit.disabled = false; submit.removeAttribute("aria-busy"); submit.textContent = `${t("checkout")} · ${money(total)}`; }
           return;
         }
 
-        // Final price and stock checks, inventory decrement, and order creation
-        // run inside one trusted Firestore transaction on the server.
         const checkoutItems = verified.map(({ item, product }) => ({
-          productId: item.id,
-          qty: item.qty,
-          expectedPrice: product.price
+          productId: item.id, qty: item.qty, expectedPrice: product.price
         }));
         const fingerprint = JSON.stringify({
           items: [...checkoutItems].sort((a, b) => a.productId.localeCompare(b.productId)),
-          deliveryAddress: address,
-          phone
+          deliveryAddress: address, phone
         });
         const checkoutId = checkoutRequestId(S.user!.uid, fingerprint);
-
-        await createCheckout({
-          checkoutId,
-          items: checkoutItems,
-          deliveryAddress: address,
-          phone
-        });
+        await createCheckout({ checkoutId, items: checkoutItems, deliveryAddress: address, phone });
         try { localStorage.removeItem(`unicart_checkout:${S.user!.uid}`); } catch { /* non-fatal */ }
-        location.hash = "#/orders"; clearCart();
-      } catch (er) { const error = er as { code?: string; message?: string }; $("#msg").textContent = error.message || error.code || "error"; }
+        clearCart();
+        location.hash = "#/orders";
+      } catch (error) {
+        const value = error as { code?: string; message?: string };
+        const code = value.code || "";
+        showError(value.message || (code === "functions/resource-exhausted"
+          ? "Stock changed while you were checking out. Please review your cart."
+          : code === "functions/permission-denied"
+            ? "You do not have permission to place this order. Please sign in again."
+            : "Checkout failed. Check your connection and try again."));
+        if (submit) { submit.disabled = false; submit.removeAttribute("aria-busy"); submit.textContent = `${t("checkout")} · ${money(total)}`; }
+      }
     });
   } };
 }
