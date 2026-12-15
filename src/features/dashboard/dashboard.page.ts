@@ -1,10 +1,11 @@
-import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, setLang, t } from "../../core/i18n";
 import { S, hasRole, refresh } from "../../core/state";
 import { $, banner, esc, toast } from "../../core/ui";
 import { uploadPublicImage } from "../../core/storage";
 import { checkEmailVerified, resendVerificationEmail } from "../auth/auth.service";
+import { addRole } from "../../core/notify";
 
 const shrink = (f: File) => new Promise<Blob>((ok, no) => {
   const r = new FileReader(); r.onerror = no;
@@ -22,6 +23,7 @@ export async function dashboardPage() {
   const uid = S.user!.uid, name = S.profile?.fullName || S.user!.displayName || "";
   const [o, k, d] = await Promise.all([count("orders", uid), count("tasks", uid), count("deliveries", uid)]);
   const links: [string, string][] = [["orders", "my_orders"], ["mytasks", "my_tasks"], ["deliveries", "my_deliveries"], ["notifications", "notifications"], ["profile", "profile"]];
+  const roleChoices: [string, string][] = [["seller", t("become_seller")], ["task_provider", t("become_provider")], ["delivery_partner", t("become_partner")]].filter(([role]) => !hasRole(role));
   if (hasRole("seller")) links.push(["seller", "my_products"]);
   if (hasRole("admin")) links.push(["admin", "admin"]);
   const stat = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
@@ -29,6 +31,7 @@ export async function dashboardPage() {
   return { html: `${banner(`${t("hello")}, ${esc(name)}`, t("recent"), "bg-navy")}<section class="mx-auto max-w-5xl px-4 py-8">${verificationNotice}${S.profile?.photoURL ? `<img src="${esc(S.profile.photoURL)}" alt="" class="mb-4 h-20 w-20 rounded-full object-cover">` : ""}
     <div class="grid gap-4 sm:grid-cols-3">${stat(o, "n_orders")}${stat(k, "n_tasks")}${stat(d, "n_deliv")}</div>
     <h2 class="mt-8 text-xl font-bold">${t("roles_l")}</h2><div class="mt-3 flex flex-wrap gap-2">${(S.profile?.roles || []).map((r) => `<span class="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold">${esc(r)}</span>`).join("")}</div>
+    ${roleChoices.length ? `<div class="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-4"><h3 class="font-bold text-slate-900">${getLang() === "bn" ? "আরও সার্ভিসে যুক্ত হন" : "Join more UniCart services"}</h3><p class="mt-1 text-sm leading-6 text-slate-600">${getLang() === "bn" ? "ইমেইল যাচাই করার পর নিচের রোলগুলোর জন্য আবেদন করুন। অ্যাডমিন অনুমোদন প্রয়োজন।" : "After verifying your email, request access to these roles. Admin approval is required."}</p><div class="mt-3 flex flex-wrap gap-2">${roleChoices.map(([role, label]) => `<button type="button" data-role-request="${role}" class="btn btn-ghost !min-h-9 !px-3 !py-2 text-sm">${label}</button>`).join("")}</div></div>` : ""}
     <h2 class="mt-8 text-xl font-bold">${t("quick")}</h2><div class="mt-3 grid gap-3 sm:grid-cols-3">${links.map(([r, k2]) => `<a class="card font-semibold hover:shadow-md" href="#/${r}">${t(k2)} →</a>`).join("")}</div></section>`,
   bind() {
     $("#verify-resend")?.addEventListener("click", async () => {
@@ -39,6 +42,19 @@ export async function dashboardPage() {
         toast("error");
       }
     });
+    document.querySelectorAll<HTMLButtonElement>("[data-role-request]").forEach((button) => button.addEventListener("click", async () => {
+      const role = button.dataset.roleRequest;
+      if (!role) return;
+      button.disabled = true;
+      try {
+        const status = await addRole(role);
+        toast(status === "pending" ? t("role_pending") : status === "already-approved" ? t("role_already_approved") : String(status));
+        refresh();
+      } catch (error) {
+        toast(error instanceof Error && error.message === "email_verification_required" ? t("verify_email_required") : error instanceof Error ? error.message : "error");
+        button.disabled = false;
+      }
+    }));
     $("#verify-check")?.addEventListener("click", async () => {
       try {
         const verified = await checkEmailVerified();
