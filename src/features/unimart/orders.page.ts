@@ -55,7 +55,7 @@ const shrinkPhoto = (file: File) => new Promise<string>((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-col gap-3 rounded-xl border border-line p-3 sm:flex-row sm:items-center">
+const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm transition hover:border-slate-300 sm:flex-row sm:items-center">
   <a href="#/product?id=${encodeURIComponent(item.productId)}" class="flex min-w-0 flex-1 items-center gap-3">
     ${item.imageURL ? `<img src="${esc(item.imageURL)}" alt="${esc(item.name)}" loading="lazy" class="h-20 w-20 shrink-0 rounded-xl bg-slate-100 object-cover">` : `<div class="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-slate-100 text-2xl text-slate-400" aria-label="No product image">▧</div>`}
     <span class="min-w-0"><b class="block truncate text-sm text-ink">${esc(item.name)}</b><span class="mt-1 block text-xs text-slate-500">${tx("Quantity", "পরিমাণ")}: ${item.qty}</span></span>
@@ -65,7 +65,7 @@ const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-co
     : `<button type="button" class="link" data-review-scroll="review-${esc(o.id)}-${esc(item.productId)}">${tx("Write review", "রিভিউ দিন")}</button>` : ""}
     <a class="text-red-600 underline" href="#/report?id=${encodeURIComponent(item.productId)}">${rt("report_btn")}</a></div>`}
   </div>
-  ${!seller && o.status === "delivered" && !item.reviewed ? `<form id="review-${esc(o.id)}-${esc(item.productId)}" class="mt-2 grid gap-2 rounded-xl bg-slate-50 p-3" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}">
+  ${!seller && o.status === "delivered" && !item.reviewed ? `<form id="review-${esc(o.id)}-${esc(item.productId)}" class="mt-3 grid gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50/70 to-white p-4" data-review-form data-order="${esc(o.id)}" data-product="${esc(item.productId)}">
     <b class="text-sm">${tx("Share your experience", "আপনার অভিজ্ঞতা জানান")}</b>
     <label class="grid gap-1 text-xs font-semibold">${tx("Rating", "রেটিং")}
       <select class="input" name="rating" required>${[5,4,3,2,1].map(n => `<option value="${n}">${"★".repeat(n)}${"☆".repeat(5-n)} (${n})</option>`).join("")}</select>
@@ -81,11 +81,11 @@ const itemRow = (o: O, item: Item, seller: boolean) => `<div class="flex flex-co
     <button class="btn btn-primary justify-self-start" type="submit">${tx("Post review", "রিভিউ পোস্ট করুন")}</button>
   </form>` : ""}`;
 
-const row = (o: O, seller: boolean) => `<article class="card">
-  <div class="flex flex-wrap items-center justify-between gap-2"><div><b class="text-lg">#${o.id.slice(0, 6).toUpperCase()}</b><span class="ml-2 text-xs text-slate-500">${o.createdAt?.seconds ? new Date(o.createdAt.seconds * 1000).toLocaleDateString(getLang() === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""}</span></div><span class="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-brand">${t("st_" + o.status)}</span></div>
-  <div class="mt-3 grid gap-3">${o.items.map((item) => itemRow(o, item, seller)).join("")}</div>
-  <div class="mt-3 flex items-center justify-between border-t border-line pt-3"><span class="text-sm text-slate-500">${t("total")}</span><b class="text-xl">${money(o.totalAmount)}</b></div>
-  <p class="mt-2 text-sm text-slate-500">${seller ? `${t("buyer")}: <b class="text-ink">${esc(o.customerName || "")}</b> · ${esc(o.phone || "")}<br>` : ""}${esc(o.deliveryAddress || "")}</p>
+const row = (o: O, seller: boolean) => `<article class="card overflow-hidden !p-0 shadow-[0_12px_38px_rgba(15,23,42,.055)]">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-blue-50/80 to-white px-5 py-4"><div><span class="text-[10px] font-extrabold uppercase tracking-[.16em] text-blue-600">ORDER ID</span><b class="mt-1 block text-base tracking-wide text-slate-900">#${o.id.slice(0, 6).toUpperCase()}</b><span class="mt-1 block text-xs text-slate-500">${o.createdAt?.seconds ? new Date(o.createdAt.seconds * 1000).toLocaleDateString(getLang() === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""}</span></div><span class="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-brand">${t("st_" + o.status)}</span></div>
+  <div class="grid gap-3 p-4 sm:p-5">${o.items.map((item) => itemRow(o, item, seller)).join("")}</div>
+  <div class="mx-4 flex items-center justify-between border-t border-slate-100 py-4 sm:mx-5"><span class="text-sm text-slate-500">${t("total")}</span><b class="text-xl">${money(o.totalAmount)}</b></div>
+  <p class="mx-4 mb-4 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-500 sm:mx-5">${seller ? `${t("buyer")}: <b class="text-ink">${esc(o.customerName || "")}</b> · ${esc(o.phone || "")}<br>` : ""}${esc(o.deliveryAddress || "")}</p>
   ${seller ? `<div class="mt-3 flex flex-wrap gap-2"><select class="input !w-auto min-w-[10rem] flex-1 sm:flex-none" data-st="${esc(o.id)}" aria-label="${t("update")}">${STATUSES.map((s) => `<option value="${s}" ${s === o.status ? "selected" : ""}>${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}" data-cid="${esc(o.customerId)}">${t("update")}</button></div>` : ""}
 </article>`;
 
@@ -94,7 +94,7 @@ export async function ordersPage() {
   const [rawMine, recv] = await Promise.all([load("customerId", uid).catch(() => [] as O[]), hasRole("seller") ? load("sellerId", uid).catch(() => [] as O[]) : Promise.resolve(null)]);
   const mine = await enrichCustomerOrders(rawMine, uid);
   const sec = (title: string, list: O[], seller: boolean) => `<div class="${seller ? "mt-12" : ""}"><h2 class="mt-8 text-xl font-bold first:mt-0">${title}<span class="ml-2 rounded-full bg-slate-100 px-2 py-1 text-xs">${list.length}</span></h2><div class="mt-3 grid gap-3">${list.map((o) => row(o, seller)).join("") || `<p class="text-slate-500">${t("no_orders")}</p>`}</div></div>`;
-  return { html: `<section class="mx-auto max-w-3xl px-4 py-10">${sec(t("my_orders"), mine, false)}${recv ? sec(t("orders_recv"), recv, true) : ""}</section>`,
+  return { html: `<section class="mx-auto max-w-5xl px-5 py-10 sm:px-8"><div class="mb-8"><span class="section-kicker">ORDER MANAGEMENT</span><h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-950">${t("my_orders")}</h1><p class="mt-2 text-sm text-slate-500">Track your purchases, product reviews and order updates in one place.</p></div>${sec(t("my_orders"), mine, false)}${recv ? sec(t("orders_recv"), recv, true) : ""}</section>`,
   bind() {
     document.querySelectorAll<HTMLElement>("[data-up]").forEach((b) => b.addEventListener("click", async () => {
       const id = b.dataset.up!;
