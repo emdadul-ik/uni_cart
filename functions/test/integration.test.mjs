@@ -437,7 +437,7 @@ test("admin product removal deletes the Storage image and user deletion anonymiz
     totalAmount: 40,
     deliveryAddress: "City University",
     phone: "01700000000",
-    status: "delivered",
+    status: "placed",
     createdAt: FieldValue.serverTimestamp()
   });
 
@@ -451,11 +451,24 @@ test("admin product removal deletes the Storage image and user deletion anonymiz
   assert.equal(archivedProduct.exists, true);
   assert.equal(archivedProduct.get("stockQty"), 0);
   assert.equal(archivedProduct.get("available"), false);
+  assert.equal(archivedProduct.get("archived"), true);
   assert.equal(archivedProduct.get("imageURL"), historicalImageURL);
   assert.equal((await bucket.file(historicalImagePath).exists())[0], true);
   const historicalOrder = await db.collection("orders").doc(historicalOrderId).get();
   assert.equal(historicalOrder.get("items")[0].productId, historicalProductId);
   assert.equal(historicalOrder.get("items")[0].imageURL, historicalImageURL);
+
+  // Cancelling an old order must never reactivate an archived product.
+  await db.collection("orders").doc(historicalOrderId).update({ status: "cancelled" });
+  const archivedCancellation = await waitFor(async () => {
+    const order = await db.collection("orders").doc(historicalOrderId).get();
+    return order.get("stockRestoreStatus") === "archived_product" ? order : null;
+  }, "archived product cancellation handling");
+  assert.equal(archivedCancellation.get("stockRestoreStatus"), "archived_product");
+  const stillArchived = await db.collection("products").doc(historicalProductId).get();
+  assert.equal(stillArchived.get("stockQty"), 0);
+  assert.equal(stillArchived.get("available"), false);
+  assert.equal(stillArchived.get("archived"), true);
 
   const targetUid = unique("account_to_delete");
   const targetEmail = `${targetUid}@example.test`;
