@@ -121,13 +121,16 @@ export const createCheckout = onCall(
         const stockQty = product.stockQty;
         const price = product.price;
 
-        if (product.available !== true || typeof price !== "number" ||
-            !Number.isFinite(price) || price <= 0 ||
+        if (typeof price !== "number" || !Number.isFinite(price) || price <= 0 ||
             typeof product.sellerId !== "string" ||
             typeof product.name !== "string") {
-          throw new HttpsError("failed-precondition", "A product needs valid price, availability and seller information before checkout.");
+          throw new HttpsError("failed-precondition", "A product needs valid price and seller information before checkout.");
         }
 
+        // Check the numeric stock before the availability flag. A concurrent
+        // checkout may have just reduced the final unit to zero and marked the
+        // product unavailable; report that as an inventory exhaustion, not as
+        // a generic product precondition failure.
         let reservation: ReturnType<typeof reserveStock>;
         try {
           reservation = reserveStock(stockQty, item.qty);
@@ -137,6 +140,9 @@ export const createCheckout = onCall(
             throw new HttpsError("resource-exhausted", `Not enough stock for ${product.name}.`);
           }
           throw new HttpsError("failed-precondition", `Inventory for ${product.name} is invalid.`);
+        }
+        if (product.available !== true) {
+          throw new HttpsError("failed-precondition", `${product.name} is currently unavailable.`);
         }
 
         if (product.sellerId === uid) {
