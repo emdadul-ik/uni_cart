@@ -109,7 +109,29 @@ export async function ordersPage() {
       const statusControl = Array.from(document.querySelectorAll<HTMLSelectElement>("[data-st]")).find((item) => item.dataset.st === id);
       if (!statusControl) return;
       const v = statusControl.value;
-      try { await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (err) { console.error("Order status update failed:", err); const code = (err as { code?: string }).code || "unknown-error"; toast(code); }
+      const button = b as HTMLButtonElement;
+      const allowed = NEXT_STATUSES[recv?.find((order) => order.id === id)?.status || ""] || [];
+      if (!allowed.includes(v)) { toast(tx("This status change is not allowed. Refresh and try again.", "এই স্ট্যাটাস পরিবর্তনটি অনুমোদিত নয়। রিফ্রেশ করে আবার চেষ্টা করুন।")); return; }
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      statusControl.disabled = true;
+      try {
+        await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid });
+        notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v);
+        toast(t("update"));
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      } catch (err) {
+        console.error("Order status update failed:", err);
+        const code = (err as { code?: string }).code || "";
+        toast(code === "permission-denied"
+          ? tx("Update blocked by order permissions. Confirm you are the approved seller for this order.", "অর্ডার আপডেটের অনুমতি নেই। আপনি এই অর্ডারের অনুমোদিত বিক্রেতা কি না নিশ্চিত করুন।")
+          : code === "unavailable" || code === "deadline-exceeded"
+            ? tx("Network issue. Check your connection and try again.", "নেটওয়ার্ক সমস্যা হয়েছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+            : tx("Could not update this order. Please try again.", "অর্ডার আপডেট করা যায়নি। আবার চেষ্টা করুন।"));
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        statusControl.disabled = false;
+      }
     }));
 
     document.querySelectorAll<HTMLElement>("[data-review-scroll]").forEach((button) => button.addEventListener("click", () => {
