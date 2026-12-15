@@ -1,4 +1,4 @@
-import { createUserWithEmailAndPassword, GoogleAuthProvider, reload, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile, User } from "firebase/auth";
+import { createUserWithEmailAndPassword, deleteUser, GoogleAuthProvider, reload, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, updateProfile, User } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../../core/firebase";
 import { getLang } from "../../core/i18n";
@@ -13,10 +13,21 @@ export async function signUpEmail(f: { fullName: string; email: string; phone: s
   flags.creating = true;
   try {
     const c = await createUserWithEmailAndPassword(auth, f.email, f.password);
-    await updateProfile(c.user, { displayName: f.fullName });
-    const allowedInterests = ["seller", "task_provider", "delivery_partner"];
-    const roleInterests = [...new Set((f.roleInterests || []).filter((role) => allowedInterests.includes(role)))];
-    await createProfile(c.user, { fullName: f.fullName, phone: f.phone, roles: ["customer"], roleInterests });
+    try {
+      await updateProfile(c.user, { displayName: f.fullName });
+      const allowedInterests = ["seller", "task_provider", "delivery_partner"];
+      const roleInterests = [...new Set((f.roleInterests || []).filter((role) => allowedInterests.includes(role)))];
+      await createProfile(c.user, { fullName: f.fullName, phone: f.phone, roles: ["customer"], roleInterests });
+    } catch (profileError) {
+      // Avoid leaving an authenticated account with no usable Firestore profile.
+      try { await deleteUser(c.user); }
+      catch (cleanupError) {
+        console.error("Could not roll back incomplete signup:", cleanupError);
+        await signOut(auth).catch(() => undefined);
+      }
+      throw profileError;
+    }
+    // If verification mail delivery fails, keep the completed account so the user can resend it later.
     await sendEmailVerification(c.user);
   } finally { flags.creating = false; }
 }
