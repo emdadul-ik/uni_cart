@@ -7,20 +7,29 @@ import { db } from "./firebase";
 type Page = { html: string; bind?: () => void };
 let lastHash = "";
 let notificationWatchUid: string | null = null;
-let notificationWatchToken = 0;
 let stopNotificationWatch: (() => void) | null = null;
+let unreadNotificationCount = 0;
+
+function renderUnreadBadge() {
+  document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
+    el.textContent = unreadNotificationCount > 99 ? "99+" : String(unreadNotificationCount);
+    el.classList.toggle("hidden", unreadNotificationCount === 0);
+    el.classList.toggle("inline-grid", unreadNotificationCount > 0);
+    el.setAttribute("aria-label", `${unreadNotificationCount} unread notifications`);
+  });
+}
 
 function watchUnreadNotifications(uid: string | null) {
-  if (notificationWatchUid === uid) return;
+  if (notificationWatchUid === uid) {
+    renderUnreadBadge();
+    return;
+  }
   notificationWatchUid = uid;
-  notificationWatchToken++;
   stopNotificationWatch?.();
   stopNotificationWatch = null;
   if (!uid) {
-    document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
-      el.textContent = "";
-      el.classList.add("hidden");
-    });
+    unreadNotificationCount = 0;
+    renderUnreadBadge();
     return;
   }
 
@@ -29,18 +38,12 @@ function watchUnreadNotifications(uid: string | null) {
     query(collection(db, "notifications"), where("userId", "==", uid)),
     (snapshot) => {
       if (notificationWatchUid !== uid) return;
-      const unread = snapshot.docs.reduce((total, item) => total + (item.data().read === true ? 0 : 1), 0);
-      document.querySelectorAll<HTMLElement>("[data-notification-count]").forEach((el) => {
-        el.textContent = unread > 99 ? "99+" : String(unread);
-        el.classList.toggle("hidden", unread === 0);
-        el.classList.toggle("inline-grid", unread > 0);
-        el.setAttribute("aria-label", `${unread} unread notifications`);
-      });
+      unreadNotificationCount = snapshot.docs.reduce((total, item) => total + (item.data().read === true ? 0 : 1), 0);
+      renderUnreadBadge();
     },
     (error) => console.error("Could not update notification badge:", error)
   );
 }
-
 const PRIVATE = ["dashboard", "profile", "orders", "mytasks", "deliveries", "notifications", "settings", "admin", "seller", "report"];
 const soon = (): Page => ({ html: `<section class="mx-auto max-w-xl px-4 py-24 text-center"><p class="text-lg font-semibold">${t("soon_t")}</p><a class="btn btn-primary mt-6" href="#/">${t("back_home")}</a></section>` });
 
