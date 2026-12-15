@@ -15,11 +15,33 @@ export const money = (n: number) => "৳" + (typeof n === "number" && Number.isF
 let cache: { at: number; list: Product[] } | null = null;
 export const clearCache = () => { cache = null; };
 
+const normalizeProduct = (id: string, raw: Record<string, unknown>): Product | null => {
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(id) ||
+      typeof raw.name !== "string" || !raw.name.trim() || raw.name.length > 120 ||
+      typeof raw.price !== "number" || !Number.isFinite(raw.price) || raw.price <= 0 ||
+      typeof raw.category !== "string" || !CATS.includes(raw.category) ||
+      typeof raw.sellerId !== "string" || !raw.sellerId.trim()) return null;
+  const imageURL = typeof raw.imageURL === "string" && /^https:\/\//i.test(raw.imageURL) ? raw.imageURL : "";
+  return {
+    id, name: raw.name.trim(), price: raw.price,
+    description: typeof raw.description === "string" ? raw.description.slice(0, 2000) : "",
+    category: raw.category, imageURL, sellerId: raw.sellerId,
+    sellerName: typeof raw.sellerName === "string" ? raw.sellerName.slice(0, 100) : "",
+    condition: typeof raw.condition === "string" ? raw.condition : "good",
+    available: raw.available === true,
+    ...(Number.isInteger(raw.stockQty) && Number(raw.stockQty) >= 0 && Number(raw.stockQty) <= 100000
+      ? { stockQty: Number(raw.stockQty) } : {})
+  };
+};
+
 export async function allProducts(): Promise<Product[]> {
   if (cache && Date.now() - cache.at < 30000) return cache.list;
-  const s = await getDocs(query(collection(db, "products"), orderBy("createdAt", "desc"), limit(200)));
-  const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, "id">) }));
-  cache = { at: Date.now(), list }; return list;
+  const snapshot = await getDocs(query(collection(db, "products"), orderBy("createdAt", "desc"), limit(200)));
+  const list = snapshot.docs
+    .map((document) => normalizeProduct(document.id, document.data()))
+    .filter((product): product is Product => product !== null);
+  cache = { at: Date.now(), list };
+  return list;
 }
 export const img = (p: { imageURL?: string; name: string }, c = "aspect-[4/3] w-full rounded-xl object-cover") =>
   p.imageURL ? `<img src="${esc(p.imageURL)}" alt="${esc(p.name)}" class="${c}" loading="lazy">` : `<div class="${c} bg-slate-100"></div>`;
@@ -46,18 +68,27 @@ const card = (p: Product) => `<article class="group flex h-full flex-col overflo
 
 function bindAdd(list: Product[]) {
   document.querySelectorAll<HTMLElement>("[data-add]").forEach((b) => b.addEventListener("click", () => {
-    const p = list.find((x) => x.id === b.dataset.add); if (p) { toast(addToCart(p) ? t("added") : "Cart limit reached: 15 different products."); }
+    const p = list.find((x) => x.id === b.dataset.add); if (p) { const added = addToCart(p); toast(added ? t("added") : "Cart limit reached or maximum quantity reached."); if (added) { b.textContent = t("added"); b.setAttribute("aria-live", "polite"); window.setTimeout(() => { if (b.isConnected) b.textContent = t("add_cart"); }, 1200); } }
   }));
 }
 
 export async function unimartPage() {
-  const all = await allProducts().catch(() => [] as Product[]);
+  let all: Product[];
+  try {
+    all = await allProducts();
+  } catch (error) {
+    console.error("UniMart product listing failed:", error);
+    return {
+      html: `<section class="mx-auto max-w-3xl px-5 py-20 text-center"><div class="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-rose-50 text-3xl text-rose-600" aria-hidden="true">!</div><h1 class="mt-5 text-2xl font-extrabold text-slate-900">Products could not be loaded</h1><p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">Please check your internet connection and try again. Your cart and account have not been changed.</p><button id="retry-products" type="button" class="btn btn-primary mt-6">Try again</button></section>`,
+      bind() { $("#retry-products").addEventListener("click", () => { clearCache(); window.dispatchEvent(new HashChangeEvent("hashchange")); }); }
+    };
+  }
   const q = F.q.toLowerCase(), min = F.min ? Number(F.min) : 0, max = F.max ? Number(F.max) : Infinity;
   const list = all.filter((p) => (!F.cat || p.category === F.cat) && p.price >= min && p.price <= max && (!q || (p.name + " " + (p.description || "")).toLowerCase().includes(q)));
   if (F.sort === "low") list.sort((a, b) => a.price - b.price); else if (F.sort === "high") list.sort((a, b) => b.price - a.price);
   const opt = (v: string, l: string, cur: string) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${l}</option>`;
-  const categories = [`<button type="button" data-category="" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${!F.cat ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("all_cat")}</button>`,
-    ...CATS.map((category, i) => `<button type="button" data-category="${esc(category)}" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${F.cat === category ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("c" + i)}</button>`)].join("");
+  const categories = [`<button type="button" data-category="" aria-pressed="${!F.cat}" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${!F.cat ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("all_cat")}</button>`,
+    ...CATS.map((category, i) => `<button type="button" data-category="${esc(category)}" aria-pressed="${F.cat === category}" class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${F.cat === category ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700"}">${t("c" + i)}</button>`)].join("");
   const hasFilters = !!(F.q || F.cat || F.min || F.max);
   return { html: `
     <section class="relative overflow-hidden bg-gradient-to-br from-[#10254c] via-[#173d78] to-[#2563eb] text-white">
@@ -83,7 +114,7 @@ export async function unimartPage() {
       <div class="mt-8 flex flex-wrap items-end justify-between gap-3"><div><div class="text-xs font-extrabold uppercase tracking-[.16em] text-blue-700">${t("um_discover")}</div><h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">${t("um_products_title")}</h2><p class="mt-1 text-sm text-slate-500">${list.length} ${t("um_found")}</p></div>
         ${hasFilters ? `<button id="clear-filters" class="text-xs font-bold text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-blue-700">${t("um_clear_filters")}</button>` : ""}
       </div>
-      <div class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">${t("um_try_filters")}</p></div>`}</div>
+      <div id="product-results" aria-live="polite" class="mt-5 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">${list.map(card).join("") || `<div class="col-span-full rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center"><div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">⌕</div><p class="mt-4 font-bold text-slate-800">${t("no_products")}</p><p class="mt-1 text-sm text-slate-500">${t("um_try_filters")}</p></div>`}</div>
     </section>`,
   bind() {
     const apply = () => {
