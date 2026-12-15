@@ -32,9 +32,9 @@ export async function unitaskPage() {
     <p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary bg-task hover:bg-purple-800">${t("post_task")}</button></form>`
     : `<div class="card h-fit"><p>${t("login_first")}</p><a class="btn btn-primary mt-3" href="#/login">${t("login")}</a></div>`;
   return { html: `${banner("UniTask", t("ut_sub"), "bg-task")}<section class="mx-auto max-w-6xl px-4 py-8"><p class="mb-5 rounded-xl border border-purple-200 bg-purple-50 p-3 text-sm text-purple-900">${t("ut_note")}</p>
-    <div class="grid gap-8 lg:grid-cols-[1fr_360px]"><div><form id="fl" class="grid gap-3 sm:grid-cols-[1fr_220px_auto]"><input id="fq" type="search" class="input" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}">
-    <select id="fc" class="input" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${TCATS.map((c, i) => opt(c, t("tc" + i), F.cat)).join("")}</select><button class="btn btn-primary">${t("apply")}</button></form>
-    <div class="mt-5 grid gap-3 sm:grid-cols-2">${list.map(card).join("") || `<p class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">${t("no_tasks")}</p>`}</div></div>${post}</div></section>`,
+    <div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_380px]"><div><form id="fl" class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_210px_auto]"><input id="fq" type="search" class="input" placeholder="${t("search")}" aria-label="${t("search")}" value="${esc(F.q)}">
+    <select id="fc" class="input" aria-label="${t("p_cat")}">${opt("", t("all_cat"), F.cat)}${TCATS.map((c, i) => opt(c, t("tc" + i), F.cat)).join("")}</select><button class="btn btn-primary bg-task hover:bg-violet-800">${t("apply")}</button></form>
+    <div class="mt-5 grid gap-4 sm:grid-cols-2">${list.map(card).join("") || `<p class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">${t("no_tasks")}</p>`}</div></div>${post}</div></section>`,
   bind() {
     const ap = () => { F.q = $<HTMLInputElement>("#fq").value.trim(); F.cat = $<HTMLSelectElement>("#fc").value; reload(); };
     $<HTMLFormElement>("#fl").addEventListener("submit", (e) => { e.preventDefault(); ap(); }); $("#fc").addEventListener("change", ap);
