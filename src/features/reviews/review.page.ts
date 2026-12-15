@@ -12,7 +12,7 @@ const D: Record<string, [string, string]> = {
   done: ["You already reviewed this product. Thank you!", "আপনি এই পণ্যের রিভিউ দিয়েছেন। ধন্যবাদ!"], thanks: ["Review posted.", "রিভিউ দেওয়া হয়েছে।"], login: ["Log in to write a review.", "রিভিউ লিখতে লগইন করুন।"],
 };
 const rt = (k: string) => (D[k] ? D[k][getLang() === "en" ? 0 : 1] : esc(k));
-type Review = { productId: string; sellerId: string; rating: number; comment: string; reviewerId: string; reviewerName: string; createdAt?: { seconds: number } };
+type Review = { productId: string; sellerId: string; rating: number; comment: string; image?: string; reviewerId: string; reviewerName: string; createdAt?: { seconds: number } };
 const stars = (n: number) => { const rating = Math.max(0, Math.min(5, Math.trunc(Number(n) || 0))); return "★".repeat(rating) + "☆".repeat(5 - rating); };
 
 export async function reviewsBlock(productId: string, sellerId: string) {
@@ -33,7 +33,7 @@ export async function reviewsBlock(productId: string, sellerId: string) {
   }
   const html = `<div class="mt-10"><div class="flex flex-wrap items-baseline gap-3"><h2 class="text-xl font-bold">${rt("title")}</h2>
     ${list.length ? `<span class="text-lg text-amber-500" aria-hidden="true">${stars(Math.round(avg))}</span><span class="text-sm text-slate-500">${avg.toFixed(1)} ${rt("of")} · ${list.length} ${rt("count")}</span>` : ""}</div>
-    <div class="mt-4 grid gap-3">${list.map((r) => `<div class="card !p-3"><div class="flex items-center justify-between"><b>${esc(r.reviewerName || "")}</b><span class="text-amber-500" aria-label="${r.rating} / 5">${stars(r.rating)}</span></div><p class="mt-1 text-slate-700">${esc(r.comment)}</p></div>`).join("") || `<p class="text-slate-500">${rt("none")}</p>`}</div>${form}</div>`;
+    <div class="mt-4 grid gap-3">${list.map((r) => `<div class="card !p-3"><div class="flex items-center justify-between"><b>${esc(r.reviewerName || "")}</b><span class="text-amber-500" aria-label="${r.rating} / 5">${stars(r.rating)}</span></div><p class="mt-1 text-slate-700">${esc(r.comment)}</p>${r.image ? `<img src="${esc(r.image)}" alt="Customer review photo" loading="lazy" class="mt-3 max-h-64 w-auto rounded-xl border border-slate-200 object-cover">` : ""}</div>`).join("") || `<p class="text-slate-500">${rt("none")}</p>`}</div>${form}</div>`;
   return { html, bind() {
     $<HTMLFormElement>("#rv")?.addEventListener("submit", async (e) => {
       e.preventDefault();
