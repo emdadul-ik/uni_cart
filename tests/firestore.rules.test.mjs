@@ -484,6 +484,35 @@ test("task assignment and application selection succeed atomically", async () =>
   await assertSucceeds(batch.commit());
 });
 
+test("only the seller can cancel an order and invalid status jumps are rejected", async () => {
+  const buyerDb = asUser("buyer");
+  const sellerDb = asUser("seller");
+
+  // Customers may read their order, but cannot mutate its lifecycle.
+  await assertFails(updateDoc(doc(buyerDb, "orders", "order-pending"), {
+    status: "cancelled",
+    updatedBy: "buyer"
+  }));
+
+  // A seller must follow the defined lifecycle; they cannot skip directly to delivery.
+  await assertFails(updateDoc(doc(sellerDb, "orders", "order-pending"), {
+    status: "delivered",
+    updatedBy: "seller"
+  }));
+
+  // A delivered order is terminal and cannot be retroactively cancelled.
+  await assertFails(updateDoc(doc(sellerDb, "orders", "order-delivered"), {
+    status: "cancelled",
+    updatedBy: "seller"
+  }));
+
+  // A valid cancellation from the initial state remains supported.
+  await assertSucceeds(updateDoc(doc(sellerDb, "orders", "order-pending"), {
+    status: "cancelled",
+    updatedBy: "seller"
+  }));
+});
+
 test("seller can submit an idempotent order status update", async () => {
   const db = asUser("seller");
   await assertSucceeds(updateDoc(doc(db, "orders", "order-pending"), {
