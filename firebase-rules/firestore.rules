@@ -768,8 +768,12 @@ service cloud.firestore {
         && (!('image' in request.resource.data)
           || (safeImage(request.resource.data.image)
             && request.resource.data.image.size() <= 450000))
-        && (!('orderId' in request.resource.data)
-          || request.resource.data.orderId is string)
+        && request.resource.data.orderId is string
+        && purchasedOrder(
+          request.resource.data.orderId,
+          request.resource.data.productId,
+          request.resource.data.sellerId
+        )
         && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
         && get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.sellerId
           == request.resource.data.sellerId;
