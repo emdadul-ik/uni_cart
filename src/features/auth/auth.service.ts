@@ -4,17 +4,19 @@ import { auth, db } from "../../core/firebase";
 import { getLang } from "../../core/i18n";
 import { Profile, flags, refresh, S } from "../../core/state";
 
-async function createProfile(u: User, extra: { fullName?: string; phone?: string; roles: string[] }) {
-  const p: Profile = { uid: u.uid, fullName: extra.fullName || u.displayName || "", email: u.email || "", phone: extra.phone || "", photoURL: u.photoURL || "", roles: extra.roles, preferredLanguage: getLang() };
+async function createProfile(u: User, extra: { fullName?: string; phone?: string; roles: string[]; roleInterests?: string[] }) {
+  const p: Profile = { uid: u.uid, fullName: extra.fullName || u.displayName || "", email: u.email || "", phone: extra.phone || "", photoURL: u.photoURL || "", roles: extra.roles, ...(extra.roleInterests?.length ? { roleInterests: extra.roleInterests } : {}), preferredLanguage: getLang() };
   await setDoc(doc(db, "users", u.uid), { ...p, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   S.profile = p; refresh();
 }
-export async function signUpEmail(f: { fullName: string; email: string; phone: string; password: string }) {
+export async function signUpEmail(f: { fullName: string; email: string; phone: string; password: string; roleInterests?: string[] }) {
   flags.creating = true;
   try {
     const c = await createUserWithEmailAndPassword(auth, f.email, f.password);
     await updateProfile(c.user, { displayName: f.fullName });
-    await createProfile(c.user, { fullName: f.fullName, phone: f.phone, roles: ["customer"] });
+    const allowedInterests = ["seller", "task_provider", "delivery_partner"];
+    const roleInterests = [...new Set((f.roleInterests || []).filter((role) => allowedInterests.includes(role)))];
+    await createProfile(c.user, { fullName: f.fullName, phone: f.phone, roles: ["customer"], roleInterests });
     await sendEmailVerification(c.user);
   } finally { flags.creating = false; }
 }
