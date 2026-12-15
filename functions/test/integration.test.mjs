@@ -252,6 +252,56 @@ test("trusted checkout validates price and stock, is atomic/idempotent, and emit
   assert.equal(cancellationNotice.get("actorId"), sellerUid);
 });
 
+test("concurrent checkouts cannot reserve the same final unit twice", async () => {
+  const buyerOneUid = unique("race_buyer_one");
+  const buyerTwoUid = unique("race_buyer_two");
+  const sellerUid = unique("race_seller");
+  const buyerOneToken = await createUser(buyerOneUid);
+  const buyerTwoToken = await createUser(buyerTwoUid);
+  await createUser(sellerUid, ["customer", "seller"]);
+
+  const productId = unique("last_unit");
+  await db.collection("products").doc(productId).set({
+    name: "Last unit item",
+    price: 125,
+    category: "Groceries",
+    condition: "new",
+    description: "Concurrent checkout fixture",
+    imageURL: "",
+    sellerId: sellerUid,
+    sellerName: sellerUid,
+    stockQty: 1,
+    available: true,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  const makePayload = () => ({
+    checkoutId: unique("race_checkout"),
+    items: [{ productId, qty: 1, expectedPrice: 125 }],
+    deliveryAddress: "City University",
+    phone: "01700000000"
+  });
+  const results = await Promise.all([
+    callFunction("createCheckout", buyerOneToken, makePayload()),
+    callFunction("createCheckout", buyerTwoToken, makePayload())
+  ]);
+
+  const successes = results.filter((result) => result.body.error === undefined);
+  const failures = results.filter((result) => result.body.error !== undefined);
+  assert.equal(successes.length, 1, JSON.stringify(results));
+  assert.equal(failures.length, 1, JSON.stringify(results));
+  assert.equal(failures[0].body.error.status, "RESOURCE_EXHAUSTED");
+
+  const product = await db.collection("products").doc(productId).get();
+  assert.equal(product.get("stockQty"), 0);
+  assert.equal(product.get("available"), false);
+  const [ordersOne, ordersTwo] = await Promise.all([
+    db.collection("orders").where("customerId", "==", buyerOneUid).get(),
+    db.collection("orders").where("customerId", "==", buyerTwoUid).get()
+  ]);
+  assert.equal(ordersOne.size + ordersTwo.size, 1);
+});
+
 test("trusted event triggers notify task, delivery, review, report and role-request participants", async () => {
   const customerUid = unique("event_customer");
   const providerUid = unique("event_provider");
