@@ -101,7 +101,7 @@ export async function ordersPage() {
       const statusControl = Array.from(document.querySelectorAll<HTMLSelectElement>("[data-st]")).find((item) => item.dataset.st === id);
       if (!statusControl) return;
       const v = statusControl.value;
-      try { await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch { toast("error"); }
+      try { await updateDoc(doc(db, "orders", id), { status: v, updatedBy: S.user!.uid }); notify(b.dataset.cid!, `Your order #${id.slice(0, 6).toUpperCase()} is now: ${en(v)}`, `আপনার অর্ডার #${id.slice(0, 6).toUpperCase()} এখন: ${bn(v)}`, "order", id, v); toast(t("update")); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (err) { console.error("Order status update failed:", err); const code = (err as { code?: string }).code || "unknown-error"; toast(code); }
     }));
 
     document.querySelectorAll<HTMLElement>("[data-review-scroll]").forEach((button) => button.addEventListener("click", () => {
