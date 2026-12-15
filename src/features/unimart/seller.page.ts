@@ -60,7 +60,7 @@ export async function sellerPage() {
         else wrap.classList.add("hidden");
         return;
       }
-      if (!/^image\\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
         photoInput.value = "";
         msg.textContent = t("bad_img");
         if (editing?.imageURL) { preview.src = editing.imageURL; wrap.classList.remove("hidden"); }
@@ -152,6 +152,7 @@ export async function sellerPage() {
           catch { toast("Product saved; previous image cleanup needs retry."); }
         }
         pendingImageURL = undefined;
+        if (previewURL) { URL.revokeObjectURL(previewURL); previewURL = null; }
         editing = null; toast(t("save")); reload();
       } catch (er) {
         if (pendingImageURL && !productSaved) {
