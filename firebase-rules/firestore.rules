@@ -60,6 +60,9 @@ service cloud.firestore {
         && data.phone.size() <= 30
         && safeImage(data.photoURL)
         && data.roles is list
+        && data.get('roleInterests', []) is list
+        && data.get('roleInterests', []).size() <= 3
+        && data.get('roleInterests', []).hasOnly(['seller', 'task_provider', 'delivery_partner'])
         && data.preferredLanguage in ['en', 'bn'];
     }
 
@@ -482,7 +485,7 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'uid', 'fullName', 'email', 'phone', 'photoURL',
-          'roles', 'preferredLanguage', 'createdAt', 'updatedAt'
+          'roles', 'roleInterests', 'preferredLanguage', 'createdAt', 'updatedAt'
         ])
         && validProfile(request.resource.data)
         && request.resource.data.roles == ['customer']
