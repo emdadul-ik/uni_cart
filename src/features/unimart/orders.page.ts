@@ -8,6 +8,14 @@ import { bn, en, notify } from "../../core/notify";
 import { rt } from "../reports/report.page";
 
 export const STATUSES = ["placed", "confirmed", "preparing", "out", "delivered", "cancelled"];
+const NEXT_STATUSES: Record<string, string[]> = {
+  placed: ["confirmed", "cancelled"],
+  confirmed: ["preparing", "cancelled"],
+  preparing: ["out", "cancelled"],
+  out: ["delivered"],
+  delivered: [],
+  cancelled: []
+};
 type Item = { productId: string; name: string; qty: number; imageURL?: string; reviewed?: boolean };
 type O = { id: string; customerId: string; items: Item[]; totalAmount: number; status: string; customerName?: string; phone?: string; deliveryAddress?: string; createdAt?: { seconds: number } };
 
@@ -86,7 +94,7 @@ const row = (o: O, seller: boolean) => `<article class="card overflow-hidden !p-
   <div class="grid gap-3 p-4 sm:p-5">${o.items.map((item) => itemRow(o, item, seller)).join("")}</div>
   <div class="mx-4 flex items-center justify-between border-t border-slate-100 py-4 sm:mx-5"><span class="text-sm text-slate-500">${t("total")}</span><b class="text-xl">${money(o.totalAmount)}</b></div>
   <p class="mx-4 mb-4 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-6 text-slate-500 sm:mx-5">${seller ? `${t("buyer")}: <b class="text-ink">${esc(o.customerName || "")}</b> · ${esc(o.phone || "")}<br>` : ""}${esc(o.deliveryAddress || "")}</p>
-  ${seller ? `<div class="mt-3 flex flex-wrap gap-2"><select class="input !w-auto min-w-[10rem] flex-1 sm:flex-none" data-st="${esc(o.id)}" aria-label="${t("update")}">${STATUSES.map((s) => `<option value="${s}" ${s === o.status ? "selected" : ""}>${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}" data-cid="${esc(o.customerId)}">${t("update")}</button></div>` : ""}
+  ${seller && NEXT_STATUSES[o.status]?.length ? `<div class="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50/70 p-4 sm:px-5"><select class="input !w-auto min-w-[10rem] flex-1 sm:flex-none" data-st="${esc(o.id)}" aria-label="${t("update")}">${NEXT_STATUSES[o.status].map((s) => `<option value="${s}">${t("st_" + s)}</option>`).join("")}</select><button class="btn btn-primary !py-2 text-sm" data-up="${esc(o.id)}" data-cid="${esc(o.customerId)}">${t("update")}</button></div>` : ""}
 </article>`;
 
 export async function ordersPage() {
