@@ -316,10 +316,10 @@ export async function deliveriesPage() {
         console.error("Delivery status update failed:", error);
         const code = (error as { code?: string })?.code || "";
         const message = code === "permission-denied"
-          ? dt("You are not allowed to update this delivery.", "এই ডেলিভারিটি আপডেট করার অনুমতি আপনার নেই।")
+          ? (getLang() === "en" ? "You are not allowed to update this delivery." : "এই ডেলিভারিটি আপডেট করার অনুমতি আপনার নেই।")
           : code === "unavailable" || code === "deadline-exceeded"
-            ? dt("Network problem. Check your connection and try again.", "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
-            : dt("Could not update delivery status. Please try again.", "ডেলিভারির অবস্থা আপডেট করা যায়নি। আবার চেষ্টা করুন।");
+            ? (getLang() === "en" ? "Network problem. Check your connection and try again." : "নেটওয়ার্ক সমস্যা। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।")
+            : (getLang() === "en" ? "Could not update delivery status. Please try again." : "ডেলিভারির অবস্থা আপডেট করা যায়নি। আবার চেষ্টা করুন।");
         toast(message);
         delete button.dataset.busy;
         button.removeAttribute("aria-busy");
