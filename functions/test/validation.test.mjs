@@ -51,4 +51,20 @@ test("rejects invalid checkout identifiers and delivery information", () => {
   const invalidPhone = validPayload();
   invalidPhone.phone = "phone-number";
   assert.throws(() => parseCheckoutPayload(invalidPhone), /invalid_phone/);
+
+  const punctuationOnlyPhone = validPayload();
+  punctuationOnlyPhone.phone = "------";
+  assert.throws(() => parseCheckoutPayload(punctuationOnlyPhone), /invalid_phone/);
+
+  const tooShortPhone = validPayload();
+  tooShortPhone.phone = "+1 (23)";
+  assert.throws(() => parseCheckoutPayload(tooShortPhone), /invalid_phone/);
+
+  const tooLongPhone = validPayload();
+  tooLongPhone.phone = "1234567890123456";
+  assert.throws(() => parseCheckoutPayload(tooLongPhone), /invalid_phone/);
+
+  const internationalPhone = validPayload();
+  internationalPhone.phone = "+880 1700-000000";
+  assert.equal(parseCheckoutPayload(internationalPhone).phone, "+880 1700-000000");
 });
