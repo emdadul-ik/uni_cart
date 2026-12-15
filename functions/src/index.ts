@@ -635,6 +635,7 @@ export const deleteUserAccount = onCall(
           imageURL: "",
           available: false,
           stockQty: 0,
+          archived: true,
           updatedAt: FieldValue.serverTimestamp()
         }
       });
@@ -782,6 +783,7 @@ export const adminDeleteProduct = onCall(
         await productRef.update({
           stockQty: 0,
           available: false,
+          archived: true,
           updatedAt: FieldValue.serverTimestamp()
         });
         return { deleted: true, imageDeleted: false, archived: true };
@@ -856,6 +858,14 @@ export const restockCancelledOrder = onDocumentUpdated(
         transaction.update(orderRef, {
           stockRestoredAt: FieldValue.serverTimestamp(),
           stockRestoreStatus: "product_missing"
+        });
+        return;
+      }
+
+      if (productSnapshot.get("archived") === true) {
+        transaction.update(orderRef, {
+          stockRestoredAt: FieldValue.serverTimestamp(),
+          stockRestoreStatus: "archived_product"
         });
         return;
       }
