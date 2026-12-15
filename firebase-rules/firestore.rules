@@ -590,8 +590,8 @@ service cloud.firestore {
             .hasOnly(['name', 'price', 'category', 'condition', 'description', 'imageURL', 'sellerName', 'stockQty', 'available', 'updatedAt'])
           && validProduct(request.resource.data));
 
-      allow delete: if isAdmin()
-        || (hasRole('seller') && resource.data.sellerId == request.auth.uid);
+      // Seller deletions must go through the trusted callable so order history is checked atomically.
+      allow delete: if isAdmin();
     }
 
     match /carts/{uid} {
