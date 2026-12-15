@@ -25,7 +25,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
       - run: npm ci
       - name: Diagnose high-severity dependency advisories
@@ -85,7 +85,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref || github.event.pull_request.head.sha || github.ref }}
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24.12.0
           cache: npm
       - run: npm ci
       - name: Install Firebase 13-compatible emulator test tools
