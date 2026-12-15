@@ -90,11 +90,18 @@ export function loginPage() {
       catch (error) { err(error); }
       finally { busy(false); }
     });
-    $("#fp").addEventListener("click", async () => {
+    const resetButton = $("#fp") as HTMLButtonElement;
+    resetButton.addEventListener("click", async () => {
       const email = $<HTMLInputElement>("#em").value.trim();
-      if (!email) return ok(t("enter_email"));
+      if (!email || resetButton.disabled) return ok(t("enter_email"));
+      resetButton.disabled = true;
+      resetButton.setAttribute("aria-busy", "true");
       try { await resetPassword(email); ok(t("reset_sent")); }
       catch (error) { err(error); }
+      finally {
+        resetButton.disabled = false;
+        resetButton.removeAttribute("aria-busy");
+      }
     });
   } };
 }
