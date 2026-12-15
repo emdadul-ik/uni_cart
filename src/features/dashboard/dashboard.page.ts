@@ -73,7 +73,7 @@ export function profilePage() {
     <div class="flex flex-col items-center gap-3 rounded-2xl bg-slate-50 px-4 py-5 text-center"><div class="relative"><img id="profile-preview" src="${esc(p?.photoURL || "")}" alt="${getLang() === "bn" ? "প্রোফাইল ছবি" : "Profile photo"}" class="h-24 w-24 rounded-full border-4 border-white bg-white object-cover shadow-md" ${p?.photoURL ? "" : "hidden"}><div id="profile-fallback" class="grid h-24 w-24 place-items-center rounded-full border-4 border-white bg-blue-100 text-3xl font-extrabold text-blue-700 shadow-md" ${p?.photoURL ? "hidden" : ""}>${esc((p?.fullName || S.user?.displayName || S.user?.email || "U").trim().charAt(0).toUpperCase())}</div><span class="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-blue-600 text-xs text-white" aria-hidden="true">✎</span></div><div><p class="font-bold text-slate-900">${getLang() === "bn" ? "আপনার প্রোফাইল ছবি" : "Your profile photo"}</p><p class="mt-1 text-xs text-slate-500">${getLang() === "bn" ? "JPG, PNG অথবা WebP · সর্বোচ্চ ৩ MB" : "JPG, PNG or WebP · up to 3 MB"}</p></div></div>
     <label class="grid gap-1 text-sm font-medium">${t("full_name")}<input id="fn" class="input" required maxlength="60" value="${esc(p?.fullName || "")}"></label>
     <label class="grid gap-1 text-sm font-medium">${t("email")}<input class="input bg-slate-50" disabled value="${esc(p?.email || S.user?.email || "")}"></label>
-    <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" class="input" value="${esc(p?.phone || "")}"></label>
+    <label class="grid gap-1 text-sm font-medium">${t("phone")}<input id="ph" type="tel" maxlength="30" class="input" value="${esc(p?.phone || "")}"></label>
     <label class="grid gap-1 text-sm font-medium">${getLang() === "en" ? "Profile photo (optional)" : "প্রোফাইল ছবি (ঐচ্ছিক)"}<input id="pph" type="file" accept="image/jpeg,image/png,image/webp" class="input"></label>
     <label class="grid gap-1 text-sm font-medium">${t("pref_lang")}<select id="lg2" class="input"><option value="en" ${getLang() === "en" ? "selected" : ""}>English</option><option value="bn" ${getLang() === "bn" ? "selected" : ""}>বাংলা</option></select></label>
     <p id="pf-msg" role="alert" aria-live="polite" class="min-h-5 text-sm text-red-600"></p><button id="pf-save" class="btn btn-primary">${t("save")}</button></form></section>`,
@@ -115,7 +115,7 @@ export function profilePage() {
         const data: Record<string, string> = { fullName, phone, preferredLanguage: $<HTMLSelectElement>("#lg2").value };
         const pic = $<HTMLInputElement>("#pph").files?.[0];
         if (pic) {
-          if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) { toast("JPG, PNG or WebP, under 3 MB"); return; }
+          if (!/^image\/(jpeg|png|webp)$/.test(pic.type) || pic.size > 3 * 1024 * 1024) throw new Error("invalid_image");
           data.photoURL = await uploadPublicImage("profiles", S.user!.uid, await shrink(pic), "profile.jpg");
         }
         await updateDoc(doc(db, "users", S.user!.uid), { ...data, updatedAt: serverTimestamp() });
