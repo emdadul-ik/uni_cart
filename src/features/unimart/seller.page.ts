@@ -52,6 +52,24 @@ export async function sellerPage() {
       if (!product) { toast("Product not found. Refresh and try again."); return; }
       b.disabled = true;
       try {
+        const sellerOrders = await getDocs(query(collection(db, "orders"), where("sellerId", "==", S.user!.uid)));
+        const hasOrderHistory = sellerOrders.docs.some((order) => {
+          const items = order.data().items;
+          return Array.isArray(items) && items.some((item: { productId?: string }) => item?.productId === product.id);
+        });
+
+        if (hasOrderHistory) {
+          // Keep the product record and image for older order history. Hide it from the marketplace.
+          await updateDoc(doc(db, "products", product.id), {
+            stockQty: 0,
+            available: false,
+            updatedAt: serverTimestamp()
+          });
+          toast("This product has previous orders, so it was archived to preserve order history and photos.");
+          reload();
+          return;
+        }
+
         await deleteDoc(doc(db, "products", product.id));
       } catch (error) {
         b.disabled = false;
