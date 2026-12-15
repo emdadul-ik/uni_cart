@@ -66,7 +66,7 @@ export function profilePage() {
     photoInput.addEventListener("change", () => {
       const file = photoInput.files?.[0];
       if (!file) return;
-      if (!/^image\\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 3 * 1024 * 1024) {
         toast(getLang() === "bn" ? "JPG, PNG বা WebP ছবি দিন (সর্বোচ্চ ৩ MB)" : "Choose a JPG, PNG or WebP image under 3 MB");
         photoInput.value = "";
         return;
@@ -113,11 +113,11 @@ const notificationTarget = (n: N) => {
   const id = encodeURIComponent(n.sourceId || "");
   switch (n.sourceType) {
     case "order": return "#/orders";
-    case "task": return id ? \`#/task?id=\${id}\` : "#/mytasks";
+    case "task": return id ? `#/task?id=${id}` : "#/mytasks";
     case "taskApplication": return "#/mytasks";
     case "delivery": return "#/deliveries";
     case "review": return "#/seller";
-    case "report": return id ? \`#/report?id=\${id}\` : "#/dashboard";
+    case "report": return id ? `#/report?id=${id}` : "#/dashboard";
     case "roleRequest": return "#/profile";
     default: return "#/dashboard";
   }
@@ -130,7 +130,7 @@ export async function notificationsPage() {
   } catch (error) {
     console.error("Could not load notifications:", error);
     return {
-      html: \`\${banner(t("notifications"), "", "bg-navy")}<section class="mx-auto max-w-2xl px-4 py-8"><div class="card text-center"><p class="font-semibold">\${getLang() === "bn" ? "নোটিফিকেশন লোড করা যায়নি" : "Notifications could not be loaded"}</p><p class="mt-2 text-sm text-slate-500">\${getLang() === "bn" ? "ইন্টারনেট বা Firestore Rules পরীক্ষা করে আবার চেষ্টা করুন।" : "Check your connection or Firestore rules and try again."}</p><button id="notif-retry" class="btn btn-primary mt-4">\${getLang() === "bn" ? "আবার চেষ্টা করুন" : "Try again"}</button></div></section>\`,
+      html: `${banner(t("notifications"), "", "bg-navy")}<section class="mx-auto max-w-2xl px-4 py-8"><div class="card text-center"><p class="font-semibold">${getLang() === "bn" ? "নোটিফিকেশন লোড করা যায়নি" : "Notifications could not be loaded"}</p><p class="mt-2 text-sm text-slate-500">${getLang() === "bn" ? "ইন্টারনেট বা Firestore Rules পরীক্ষা করে আবার চেষ্টা করুন।" : "Check your connection or Firestore rules and try again."}</p><button id="notif-retry" class="btn btn-primary mt-4">${getLang() === "bn" ? "আবার চেষ্টা করুন" : "Try again"}</button></div></section>`,
       bind() { $("#notif-retry")?.addEventListener("click", () => refresh()); }
     };
   }
@@ -157,37 +157,37 @@ export async function notificationsPage() {
   };
   const card = (n: N) => {
     const message = getLang() === "bn" && n.textBn ? n.textBn : n.text;
-    return \`<article class="card group relative overflow-hidden border transition hover:-translate-y-0.5 hover:shadow-md \${n.read ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/50"}">
+    return `<article class="card group relative overflow-hidden border transition hover:-translate-y-0.5 hover:shadow-md ${n.read ? "border-slate-200 bg-white" : "border-blue-200 bg-blue-50/50"}">
       <div class="flex items-start gap-3">
-        <span class="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl \${n.read ? "bg-slate-100 text-slate-500" : "bg-blue-100 text-blue-700"}" aria-hidden="true">
+        <span class="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl ${n.read ? "bg-slate-100 text-slate-500" : "bg-blue-100 text-blue-700"}" aria-hidden="true">
           <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-bold uppercase tracking-wide text-slate-500">\${esc(typeLabel(n.sourceType))}</span>
-            \${n.read ? "" : \`<span class="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-extrabold text-blue-700">\${getLang() === "bn" ? "নতুন" : "NEW"}</span>\`}
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-500">${esc(typeLabel(n.sourceType))}</span>
+            ${n.read ? "" : `<span class="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-extrabold text-blue-700">${getLang() === "bn" ? "নতুন" : "NEW"}</span>`}
           </div>
-          <p class="mt-1 whitespace-pre-line text-sm leading-6 \${n.read ? "text-slate-700" : "font-semibold text-slate-900"}">\${esc(message)}</p>
-          <p class="mt-2 text-xs text-slate-400">\${esc(dateLabel(n))}</p>
+          <p class="mt-1 whitespace-pre-line text-sm leading-6 ${n.read ? "text-slate-700" : "font-semibold text-slate-900"}">${esc(message)}</p>
+          <p class="mt-2 text-xs text-slate-400">${esc(dateLabel(n))}</p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
-            <a href="\${notificationTarget(n)}" class="btn btn-primary !min-h-9 !px-3 !py-1.5 text-xs">\${getLang() === "bn" ? "বিস্তারিত দেখুন" : "View details"} <span aria-hidden="true">→</span></a>
-            \${n.read ? "" : \`<button type="button" data-mark-read="\${esc(n.id)}" class="btn btn-ghost !min-h-9 !px-3 !py-1.5 text-xs">\${getLang() === "bn" ? "পড়া হয়েছে" : "Mark as read"}</button>\`}
+            <a href="${notificationTarget(n)}" class="btn btn-primary !min-h-9 !px-3 !py-1.5 text-xs">${getLang() === "bn" ? "বিস্তারিত দেখুন" : "View details"} <span aria-hidden="true">→</span></a>
+            ${n.read ? "" : `<button type="button" data-mark-read="${esc(n.id)}" class="btn btn-ghost !min-h-9 !px-3 !py-1.5 text-xs">${getLang() === "bn" ? "পড়া হয়েছে" : "Mark as read"}</button>`}
           </div>
         </div>
       </div>
-    </article>\`;
+    </article>`;
   };
 
   return {
-    html: \`\${banner(t("notifications"), getLang() === "bn" ? "আপনার অর্ডার, টাস্ক ও পার্সেলের আপডেট এক জায়গায়" : "Your order, task and parcel updates in one place", "bg-navy")}
+    html: `${banner(t("notifications"), getLang() === "bn" ? "আপনার অর্ডার, টাস্ক ও পার্সেলের আপডেট এক জায়গায়" : "Your order, task and parcel updates in one place", "bg-navy")}
       <section class="mx-auto max-w-3xl px-4 py-8 sm:py-10">
         <div class="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div><p class="text-sm text-slate-500">\${getLang() === "bn" ? "মোট নোটিফিকেশন" : "Total notifications"}</p><p class="mt-1 text-2xl font-extrabold text-slate-900">\${list.length}</p><p class="mt-1 text-sm text-blue-700">\${getLang() === "bn" ? \`\${unread}টি অপঠিত\` : \`\${unread} unread\`}</p></div>
-          \${unread ? \`<button id="notif-mark-all" class="btn btn-primary !min-h-10">\${getLang() === "bn" ? "সব পড়া হয়েছে চিহ্নিত করুন" : "Mark all as read"}</button>\` : \`<span class="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><span aria-hidden="true">✓</span> \${getLang() === "bn" ? "সব পড়া হয়েছে" : "All caught up"}</span>\`}
+          <div><p class="text-sm text-slate-500">${getLang() === "bn" ? "মোট নোটিফিকেশন" : "Total notifications"}</p><p class="mt-1 text-2xl font-extrabold text-slate-900">${list.length}</p><p class="mt-1 text-sm text-blue-700">${getLang() === "bn" ? `${unread}টি অপঠিত` : `${unread} unread`}</p></div>
+          ${unread ? `<button id="notif-mark-all" class="btn btn-primary !min-h-10">${getLang() === "bn" ? "সব পড়া হয়েছে চিহ্নিত করুন" : "Mark all as read"}</button>` : `<span class="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><span aria-hidden="true">✓</span> ${getLang() === "bn" ? "সব পড়া হয়েছে" : "All caught up"}</span>`}
         </div>
-        <div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">\${getLang() === "bn" ? "সাম্প্রতিক আপডেট" : "Recent activity"}</h2><span class="text-xs text-slate-400">\${getLang() === "bn" ? "নতুনগুলো আগে" : "Newest first"}</span></div>
-        <div class="grid gap-3">\${list.map(card).join("") || \`<div class="card py-12 text-center"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">🔔</span><p class="mt-4 font-bold text-slate-800">\${t("no_notif")}</p><p class="mt-1 text-sm text-slate-500">\${getLang() === "bn" ? "নতুন আপডেট এলে এখানে দেখতে পাবেন।" : "New updates will appear here when available."}</p></div>\`}</div>
-      </section>\`,
+        <div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">${getLang() === "bn" ? "সাম্প্রতিক আপডেট" : "Recent activity"}</h2><span class="text-xs text-slate-400">${getLang() === "bn" ? "নতুনগুলো আগে" : "Newest first"}</span></div>
+        <div class="grid gap-3">${list.map(card).join("") || `<div class="card py-12 text-center"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-2xl">🔔</span><p class="mt-4 font-bold text-slate-800">${t("no_notif")}</p><p class="mt-1 text-sm text-slate-500">${getLang() === "bn" ? "নতুন আপডেট এলে এখানে দেখতে পাবেন।" : "New updates will appear here when available."}</p></div>`}</div>
+      </section>`,
     bind() {
       document.querySelectorAll<HTMLButtonElement>("[data-mark-read]").forEach((button) => {
         button.addEventListener("click", async () => {
