@@ -124,7 +124,7 @@ const notificationTarget = (n: N) => {
 };
 
 export async function notificationsPage() {
-  let snapshot;
+  let snapshot: Awaited<ReturnType<typeof getDocs>>;
   try {
     snapshot = await getDocs(query(collection(db, "notifications"), where("userId", "==", S.user!.uid)));
   } catch (error) {
