@@ -32,15 +32,29 @@ export type Delivery = {
   destination?: Place;
   parcelDetails?: DeliveryPrivate["parcelDetails"];
 };
-declare const google: any;
+declare const L: any;
 
 let mapsLoading: Promise<void> | null = null;
 function loadMaps(): Promise<void> {
-  const key = import.meta.env.VITE_GMAPS_KEY;
-  if (!key) return Promise.reject(new Error("no key"));
-  if (!mapsLoading) mapsLoading = new Promise((ok, no) => {
-    const s = document.createElement("script"); s.src = `https://maps.googleapis.com/maps/api/js?key=${key}`; s.async = true;
-    s.onload = () => ok(); s.onerror = () => no(new Error("maps")); document.head.appendChild(s);
+  if (typeof L !== "undefined") return Promise.resolve();
+  if (!mapsLoading) mapsLoading = new Promise((resolve, reject) => {
+    if (!document.querySelector<HTMLLinkElement>('link[data-leaflet-css="true"]')) {
+      const css = document.createElement("link");
+      css.rel = "stylesheet";
+      css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      css.dataset.leafletCss = "true";
+      document.head.appendChild(css);
+    }
+    const script = document.createElement("script");
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.async = true;
+    script.dataset.leafletJs = "true";
+    script.onload = () => resolve();
+    script.onerror = () => {
+      mapsLoading = null;
+      reject(new Error("leaflet_load_failed"));
+    };
+    document.head.appendChild(script);
   });
   return mapsLoading;
 }
@@ -92,7 +106,7 @@ export function unideliveryPage() {
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<input id="ds" class="input" maxlength="120"></label>
     <label class="grid gap-1 text-sm font-medium">${t("instructions")}<input id="ins" class="input" maxlength="160"></label>
     <div><p class="mb-2 text-sm text-slate-600">${t("map_hint")}</p><div class="mb-2 flex gap-2"><button type="button" id="m-pk" class="btn btn-ghost !py-1.5 text-sm" aria-pressed="true">A · ${t("set_pickup")}</button><button type="button" id="m-ds" class="btn btn-ghost !py-1.5 text-sm" aria-pressed="false">B · ${t("set_dest")}</button></div>
-    <div id="map" class="h-72 w-full rounded-xl bg-slate-100"></div><p id="mapnote" hidden class="mt-2 text-sm text-slate-500">${t("no_map")}</p></div>
+    <div id="map" class="z-0 h-72 w-full overflow-hidden rounded-xl bg-slate-100 sm:h-80"></div><p id="mapstate" aria-live="polite" class="mt-2 text-xs text-slate-500">${getLang() === "bn" ? "ম্যাপে ক্লিক করে প্রথমে পিকআপ, পরে গন্তব্য নির্বাচন করুন।" : "Click the map to set pickup first, then choose the destination."}</p><p id="route-meta" hidden class="mt-2 rounded-lg bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800"></p><p id="mapnote" hidden class="mt-2 text-sm text-rose-600">${t("no_map")}</p></div>
     <div class="flex items-center justify-between text-lg font-bold"><span>${t("est_fee")}</span><span id="fee">${money(FEES.small)}</span></div>
     <p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary bg-violet-700 hover:bg-violet-800">${t("book")}</button></form>`
     : `<div class="card"><p>${t("login_first")}</p><a class="btn btn-primary mt-3" href="#/login">${t("login")}</a></div>`;
@@ -104,18 +118,74 @@ export function unideliveryPage() {
 
     $<HTMLSelectElement>("#sz").addEventListener("change", () => { $("#fee").textContent = money(FEES[$<HTMLSelectElement>("#sz").value]); });
 
-    let mode: "pk" | "ds" = "pk"; const pos: Record<string, { lat: number; lng: number } | null> = { pk: null, ds: null }; const marks: Record<string, any> = {};
-    const setMode = (m: "pk" | "ds") => { mode = m; $("#m-pk").setAttribute("aria-pressed", String(m === "pk")); $("#m-ds").setAttribute("aria-pressed", String(m === "ds")); };
-    $("#m-pk").addEventListener("click", () => setMode("pk")); $("#m-ds").addEventListener("click", () => setMode("ds"));
+    let mode: "pk" | "ds" = "pk";
+    const pos: Record<string, { lat: number; lng: number } | null> = { pk: null, ds: null };
+    const marks: Record<string, any> = {};
+    let map: any = null, routeLine: any = null, routeRequest = 0;
+    const setMode = (next: "pk" | "ds") => {
+      mode = next;
+      $("#m-pk").setAttribute("aria-pressed", String(next === "pk"));
+      $("#m-ds").setAttribute("aria-pressed", String(next === "ds"));
+    };
+    const updateMapState = () => {
+      const pickup = pos.pk ? `${pos.pk.lat.toFixed(5)}, ${pos.pk.lng.toFixed(5)}` : "";
+      const destination = pos.ds ? `${pos.ds.lat.toFixed(5)}, ${pos.ds.lng.toFixed(5)}` : "";
+      const labels = [
+        pickup ? `${getLang() === "bn" ? "পিকআপ" : "Pickup"}: ${pickup}` : "",
+        destination ? `${getLang() === "bn" ? "গন্তব্য" : "Destination"}: ${destination}` : ""
+      ].filter(Boolean);
+      $("#mapstate").textContent = labels.length ? labels.join("  •  ") : (getLang() === "bn" ? "ম্যাপে ক্লিক করে প্রথমে পিকআপ, পরে গন্তব্য নির্বাচন করুন।" : "Click the map to set pickup first, then choose the destination.");
+    };
+    const drawRoute = async () => {
+      if (!pos.pk || !pos.ds) return;
+      const requestId = ++routeRequest;
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${pos.pk.lng},${pos.pk.lat};${pos.ds.lng},${pos.ds.lat}?overview=full&geometries=geojson`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("route_request_failed");
+        const result = await response.json() as { routes?: Array<{ distance: number; duration: number; geometry?: { coordinates?: [number, number][] } }> };
+        if (requestId !== routeRequest) return;
+        const route = result.routes?.[0], coordinates = route?.geometry?.coordinates;
+        if (!route || !coordinates?.length) throw new Error("route_not_found");
+        const points = coordinates.map(([lng, lat]) => [lat, lng]);
+        if (routeLine) map.removeLayer(routeLine);
+        routeLine = L.polyline(points, { color: "#7c3aed", weight: 5, opacity: 0.88, lineCap: "round" }).addTo(map);
+        map.fitBounds(routeLine.getBounds(), { padding: [24, 24] });
+        const km = (route.distance / 1000).toFixed(1), minutes = Math.max(1, Math.round(route.duration / 60));
+        $("#route-meta").textContent = getLang() === "bn"
+          ? `আনুমানিক দূরত্ব: ${km} কিমি · ড্রাইভিং সময়: ${minutes} মিনিট`
+          : `Estimated route: ${km} km · Driving time: ${minutes} min`;
+        $("#route-meta").hidden = false;
+      } catch (error) {
+        console.warn("Could not draw delivery route:", error);
+        if (requestId === routeRequest) {
+          $("#route-meta").textContent = getLang() === "bn" ? "রুটের হিসাব এখন পাওয়া যাচ্ছে না; দুইটি পিন সংরক্ষিত আছে।" : "Route preview is temporarily unavailable; both selected points are saved.";
+          $("#route-meta").hidden = false;
+        }
+      }
+    };
+    $("#m-pk").addEventListener("click", () => setMode("pk"));
+    $("#m-ds").addEventListener("click", () => setMode("ds"));
     loadMaps().then(() => {
-      const map = new google.maps.Map($("#map"), { center: { lat: 23.8103, lng: 90.4125 }, zoom: 13, mapTypeControl: false });
-      const dir = new google.maps.DirectionsService(), draw = new google.maps.DirectionsRenderer({ map, suppressMarkers: true });
-      map.addListener("click", (e: any) => {
-        const p = { lat: e.latLng.lat(), lng: e.latLng.lng() }; pos[mode] = p;
-        if (!marks[mode]) marks[mode] = new google.maps.Marker({ map, label: mode === "pk" ? "A" : "B" });
-        marks[mode].setPosition(p);
-        if (pos.pk && pos.ds) dir.route({ origin: pos.pk, destination: pos.ds, travelMode: "DRIVING" }, (r: any, st: string) => { if (st === "OK") draw.setDirections(r); });
+      map = L.map("map", { scrollWheelZoom: false }).setView([23.8103, 90.4125], 13);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+      }).addTo(map);
+      map.on("click", (event: any) => {
+        const point = { lat: Number(event.latlng.lat), lng: Number(event.latlng.lng) };
+        pos[mode] = point;
+        const label = mode === "pk" ? "A" : "B";
+        if (!marks[mode]) marks[mode] = L.marker([point.lat, point.lng], { title: mode === "pk" ? "Pickup" : "Destination" }).addTo(map);
+        else marks[mode].setLatLng([point.lat, point.lng]);
+        marks[mode].bindPopup(mode === "pk" ? "A · Pickup" : "B · Destination").openPopup();
+        updateMapState();
+        if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+        $("#route-meta").hidden = true;
+        if (pos.pk && pos.ds) void drawRoute();
       });
+      map.whenReady(() => map.invalidateSize());
+      updateMapState();
     }).catch(() => { $("#mapnote").hidden = false; });
 
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
