@@ -23,7 +23,7 @@ export async function dashboardPage() {
   const uid = S.user!.uid, name = S.profile?.fullName || S.user!.displayName || "";
   const [o, k, d] = await Promise.all([count("orders", uid), count("tasks", uid), count("deliveries", uid)]);
   const links: [string, string][] = [["orders", "my_orders"], ["mytasks", "my_tasks"], ["deliveries", "my_deliveries"], ["notifications", "notifications"], ["profile", "profile"]];
-  const roleChoices: [string, string][] = [["seller", t("become_seller")], ["task_provider", t("become_provider")], ["delivery_partner", t("become_partner")]].filter(([role]) => !hasRole(role));
+  const roleChoices = ([["seller", t("become_seller")], ["task_provider", t("become_provider")], ["delivery_partner", t("become_partner")]] as [string, string][]).filter(([role]) => !hasRole(role));
   if (hasRole("seller")) links.push(["seller", "my_products"]);
   if (hasRole("admin")) links.push(["admin", "admin"]);
   const stat = (n: number, l: string) => `<div class="card"><div class="text-3xl font-extrabold">${n}</div><div class="text-slate-500">${t(l)}</div></div>`;
