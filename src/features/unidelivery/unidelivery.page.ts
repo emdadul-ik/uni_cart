@@ -1,4 +1,4 @@
-import { addDoc, arrayUnion, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, arrayUnion, collection, doc, getDocs, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getLang, t } from "../../core/i18n";
 import { image } from "../../core/images";
@@ -23,10 +23,13 @@ let mapsLoading: Promise<void> | null = null;
 function loadMaps(): Promise<void> {
   const key = import.meta.env.VITE_GMAPS_KEY;
   if (!key) return Promise.reject(new Error("no key"));
-  if (!mapsLoading) mapsLoading = new Promise((ok, no) => {
-    const s = document.createElement("script"); s.src = `https://maps.googleapis.com/maps/api/js?key=${key}`; s.async = true;
-    s.onload = () => ok(); s.onerror = () => no(new Error("maps")); document.head.appendChild(s);
-  });
+  if (!mapsLoading) {
+    const pending = new Promise<void>((ok, no) => {
+      const s = document.createElement("script"); s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&loading=async`; s.async = true;
+      s.onload = () => ok(); s.onerror = () => { s.remove(); no(new Error("maps")); }; document.head.appendChild(s);
+    });
+    mapsLoading = pending.catch((error) => { mapsLoading = null; throw error; });
+  }
   return mapsLoading;
 }
 
@@ -97,7 +100,7 @@ export function unideliveryPage() {
 
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
       e.preventDefault(); const v = (id: string) => $<HTMLInputElement>("#" + id).value.trim(), size = $<HTMLSelectElement>("#sz").value;
-      const trackingId = "UC-" + Math.random().toString(36).slice(2, 10).toUpperCase();
+      const trackingId = "UC-" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => n.toString(16).padStart(2, "0")).join("").toUpperCase();
       try {
         await addDoc(collection(db, "deliveries"), {
           trackingId, sender: { name: v("sn"), phone: v("sp") }, receiver: { name: v("rn"), phone: v("rp") },
@@ -122,7 +125,7 @@ export async function deliveriesPage() {
   const uid = S.user!.uid, partner = hasRole("delivery_partner");
   const get = (...c: ReturnType<typeof where>[]) => getDocs(query(collection(db, "deliveries"), ...c)).catch(() => null);
   const [mine, avail, assigned] = await Promise.all([get(where("customerId", "==", uid)), partner ? get(where("status", "==", "booked"), where("deliveryPartnerId", "==", null)) : null, partner ? get(where("deliveryPartnerId", "==", uid)) : null]);
-  const my = docsOf(mine).sort((a, b) => (b.statusHistory[0]?.at || 0) - (a.statusHistory[0]?.at || 0));
+  const my = docsOf(mine).sort((a, b) => (b.statusHistory.at(-1)?.at || 0) - (a.statusHistory.at(-1)?.at || 0));
   const found = trackId ? my.find((d) => d.trackingId.toUpperCase() === trackId.toUpperCase()) : null;
   const sec = (title: string, body: string) => `<h2 class="mt-8 text-xl font-bold">${title}</h2><div class="mt-3 grid gap-3 md:grid-cols-2">${body || `<p class="text-slate-500">${t("no_deliveries")}</p>`}</div>`;
   const cancelBtn = (d: Delivery) => d.status === "booked" ? `<button class="btn btn-ghost !py-1.5 text-sm" data-cancel="${d.id}" data-cid="${d.customerId}">${t("cancel_booking")}</button>` : "";
@@ -135,13 +138,48 @@ export async function deliveriesPage() {
       : `<div class="card mt-8"><button id="bp" class="btn btn-primary">${t("become_partner")}</button></div>`}</section>`,
   bind() {
 
-    const push = async (id: string, status: string, cid: string, extra: object = {}) => {
-      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra }); notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`); reload(); } catch { toast("error"); }
+    const transition = async (id: string, action: "cancel" | "accept" | "advance", expectedStatus?: string) => {
+      if (!S.user) { toast(t("login_first")); return; }
+      try {
+        const result = await runTransaction(db, async (tx) => {
+          const ref = doc(db, "deliveries", id);
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new Error("delivery-not-found");
+          const current = snap.data() as Delivery;
+          let status: string;
+          const extra: Record<string, unknown> = {};
+
+          if (action === "cancel") {
+            if (current.customerId !== uid || current.status !== "booked") throw new Error("cancel-not-allowed");
+            status = "cancelled";
+          } else {
+            if (!partner) throw new Error("partner-role-required");
+            if (action === "accept") {
+              if (current.status !== "booked" || current.deliveryPartnerId) throw new Error("already-assigned");
+              status = "pickup_confirmed";
+              extra.deliveryPartnerId = uid;
+            } else {
+              if (current.deliveryPartnerId !== uid || current.status !== expectedStatus) throw new Error("delivery-state-changed");
+              const index = DELIVERY_STEPS.indexOf(current.status);
+              if (index < 1 || index >= DELIVERY_STEPS.length - 1) throw new Error("invalid-delivery-state");
+              status = DELIVERY_STEPS[index + 1];
+            }
+          }
+
+          tx.update(ref, { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra });
+          return { customerId: current.customerId, status };
+        });
+        await notify(result.customerId, `Your parcel is now: ${en(result.status)}`, `আপনার পার্সেল এখন: ${bn(result.status)}`);
+        reload();
+      } catch (error) {
+        const code = (error as { code?: string; message?: string }).code || (error as Error).message || "error";
+        toast(code === "already-assigned" ? "This parcel has already been accepted." : code === "cancel-not-allowed" ? "This booking can no longer be cancelled." : code === "delivery-state-changed" ? "The delivery status changed. Please refresh and try again." : code === "partner-role-required" ? "Delivery partner access is required." : "Unable to update this delivery. Please try again.");
+      }
     };
-    $<HTMLFormElement>("#tr").addEventListener("submit", (e) => { e.preventDefault(); trackId = $<HTMLInputElement>("#tid").value.trim(); reload(); });
-    document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b.dataset.cancel!, "cancelled", b.dataset.cid!)));
-    document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => push(b.dataset.acc!, "pickup_confirmed", b.dataset.cid!, { deliveryPartnerId: uid })));
-    document.querySelectorAll<HTMLElement>("[data-nx]").forEach((b) => b.addEventListener("click", () => push(b.dataset.nx!, DELIVERY_STEPS[Math.min(DELIVERY_STEPS.indexOf(b.dataset.cur!) + 1, 5)], b.dataset.cid!)));
+    $<HTMLFormElement>("#tr").addEventListener("submit", (e) => { e.preventDefault(); trackId = $<HTMLInputElement>("#tid").value.trim().toUpperCase(); reload(); });
+    document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => void transition(b.dataset.cancel!, "cancel")));
+    document.querySelectorAll<HTMLElement>("[data-acc]").forEach((b) => b.addEventListener("click", () => void transition(b.dataset.acc!, "accept")));
+    document.querySelectorAll<HTMLElement>("[data-nx]").forEach((b) => b.addEventListener("click", () => void transition(b.dataset.nx!, "advance", b.dataset.cur!)));
     $("#bp")?.addEventListener("click", () => addRole("delivery_partner"));
   } };
 }
