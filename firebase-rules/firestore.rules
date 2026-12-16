@@ -39,13 +39,56 @@ service cloud.firestore {
       allow create: if hasRole('task_provider') && active() && request.resource.data.providerId == request.auth.uid;
       allow read, update: if signed() && (resource.data.providerId == request.auth.uid || resource.data.customerId == request.auth.uid || isAdmin());
     }
+    function validDeliveryHistory() {
+      return request.resource.data.statusHistory is list
+        && resource.data.statusHistory is list
+        && request.resource.data.statusHistory.size() == resource.data.statusHistory.size() + 1
+        && request.resource.data.statusHistory[request.resource.data.statusHistory.size() - 1].status == request.resource.data.status
+        && request.resource.data.statusHistory[request.resource.data.statusHistory.size() - 1].at is int;
+    }
+    function validPartnerStep() {
+      return (resource.data.status == 'pickup_confirmed' && request.resource.data.status == 'picked_up')
+        || (resource.data.status == 'picked_up' && request.resource.data.status == 'in_transit')
+        || (resource.data.status == 'in_transit' && request.resource.data.status == 'out_for_delivery')
+        || (resource.data.status == 'out_for_delivery' && request.resource.data.status == 'delivered');
+    }
     match /deliveries/{x} {
-      allow create: if active() && request.resource.data.customerId == request.auth.uid && request.resource.data.status == 'booked';
-      allow read: if signed() && (resource.data.customerId == request.auth.uid || resource.data.deliveryPartnerId == request.auth.uid || isAdmin() || hasRole('delivery_partner'));
+      allow create: if active()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'booked'
+        && request.resource.data.deliveryPartnerId == null
+        && request.resource.data.statusHistory is list
+        && request.resource.data.statusHistory.size() == 1
+        && request.resource.data.statusHistory[0].status == 'booked';
+      allow read: if signed() && (
+        resource.data.customerId == request.auth.uid
+        || resource.data.deliveryPartnerId == request.auth.uid
+        || isAdmin()
+        || (active() && hasRole('delivery_partner')
+          && resource.data.status == 'booked'
+          && resource.data.deliveryPartnerId == null)
+      );
       allow update: if isAdmin()
-        || (mine(resource.data.customerId) && resource.data.status == 'booked' && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusHistory']))
-        || (hasRole('delivery_partner') && resource.data.deliveryPartnerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusHistory']))
-        || (hasRole('delivery_partner') && resource.data.deliveryPartnerId == null && resource.data.status == 'booked' && request.resource.data.deliveryPartnerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryPartnerId','status','statusHistory']));
+        || (active()
+          && mine(resource.data.customerId)
+          && resource.data.status == 'booked'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusHistory'])
+          && validDeliveryHistory())
+        || (active()
+          && hasRole('delivery_partner')
+          && resource.data.deliveryPartnerId == null
+          && resource.data.status == 'booked'
+          && request.resource.data.deliveryPartnerId == request.auth.uid
+          && request.resource.data.status == 'pickup_confirmed'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryPartnerId','status','statusHistory'])
+          && validDeliveryHistory())
+        || (active()
+          && hasRole('delivery_partner')
+          && resource.data.deliveryPartnerId == request.auth.uid
+          && validPartnerStep()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusHistory'])
+          && validDeliveryHistory());
     }
     match /notifications/{n} { allow read, update: if signed() && resource.data.userId == request.auth.uid; allow create: if signed(); allow delete: if isAdmin(); }
     match /reviews/{r} {
