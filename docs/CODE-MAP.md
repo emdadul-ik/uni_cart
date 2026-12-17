@@ -35,7 +35,7 @@ src/features/
 | Seller adds products | `src/features/unimart/seller.page.ts` |
 | Orders and order status | `src/features/unimart/orders.page.ts` |
 | Tasks | `src/features/unitask/unitask.page.ts` |
-| Parcel booking, fees, tracking | `src/features/unidelivery/unidelivery.page.ts` |
+| Parcel booking, fees, map, tracking | `src/features/unidelivery/unidelivery.page.ts` |
 | Reviews | `src/features/reviews/review.page.ts` |
 | Reports | `src/features/reports/report.page.ts` |
 | Admin | `src/features/admin/admin.page.ts` |
