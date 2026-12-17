@@ -4,7 +4,7 @@ import { t } from "../../core/i18n";
 import { S, hasRole } from "../../core/state";
 import { $, banner, esc, reload, toast } from "../../core/ui";
 import { money } from "../unimart/unimart.page";
-import { addRole, bn, en, notify } from "../../core/notify";
+import { addRole, bn, en, notify, notifyTask } from "../../core/notify";
 
 export type Task = { id: string; title: string; description: string; category: string; budget: number; deadline: string; location: string; customerId: string; customerName: string; providerId: string | null; providerName?: string; status: string; createdAt?: { seconds: number } };
 type App = { id: string; taskId: string; taskTitle: string; customerId: string; providerId: string; providerName: string; message: string; status: string };
@@ -73,9 +73,9 @@ export async function taskPage(id: string) {
     <h2 class="mt-3 text-2xl font-extrabold">${esc(k.title)}</h2><p class="mt-1 text-sm text-slate-500">${tcl(k.category)} · ${esc(k.location || "")} · ${t("due")} ${esc(k.deadline || "")}</p>
     <p class="mt-1 text-sm text-slate-500">${t("posted_by")} ${esc(k.customerName || "")}${k.providerName ? ` · ${t("assigned_to")}: ${esc(k.providerName)}` : ""}</p><p class="mt-4 whitespace-pre-line text-slate-700">${esc(k.description || "")}</p><div class="mt-6">${act}</div></div></section>`,
   bind() {
-    const upd = async (data: object) => { try { await updateDoc(doc(db, "tasks", id), { ...data, updatedAt: serverTimestamp() }); reload(); } catch { toast("error"); } };
+    const upd = async (data: object) => { try { await updateDoc(doc(db, "tasks", id), { ...data, updatedAt: serverTimestamp() }); reload(); return true; } catch { toast("error"); return false; } };
     document.querySelectorAll<HTMLElement>("[data-st]").forEach((b) => b.addEventListener("click", async () => {
-      const st = b.dataset.st!; await upd({ status: st }); const other = owner ? k.providerId : k.customerId; if (other) notify(other, `Task "${k.title}" is now: ${en(st)}`, `টাস্ক "${k.title}" এখন: ${bn(st)}`);
+const st = b.dataset.st!; if (!(await upd({ status: st }))) return; const other = owner ? k.providerId : k.customerId; if (other) notifyTask(other, k.title, st, id);
     }));
     document.querySelectorAll<HTMLElement>("[data-sel]").forEach((b) => b.addEventListener("click", async () => {
       const a = apps[+b.dataset.sel!]; await upd({ providerId: a.providerId, providerName: a.providerName, status: "assigned" });
