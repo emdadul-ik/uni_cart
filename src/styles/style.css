@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- Design tokens ---------- */
 @theme {
   --color-navy: #172554;
   --color-brand: #2563EB;
@@ -7,10 +10,78 @@
   --color-mart: #2563EB;
   --color-task: #7C3AED;
   --color-deliver: #16A34A;
+  --color-surface: #FFFFFF;
+  --color-line: #E2E8F0;
+  --color-muted: #64748B;
   --font-sans: "Inter", "Hind Siliguri", system-ui, sans-serif;
+
+  --animate-fade-up: fade-up .45s ease-out both;
+  --animate-fade-in: fade-in .3s ease-out both;
+  --animate-pop: pop .2s ease-out both;
+
+  @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
 }
-.btn { @apply inline-flex items-center justify-center rounded-xl px-5 py-2.5 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
-.btn-primary { @apply bg-brand text-white hover:bg-blue-700; }
-.btn-ghost { @apply border border-slate-300 bg-white text-ink hover:bg-slate-200; }
-.card { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm; }
-.input { @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30; }
+
+/* ---------- Dark mode: রঙের স্কেল উল্টে দেয়, তাই পুরোনো slate-* ক্লাসও কাজ করে ---------- */
+.dark {
+  color-scheme: dark;
+  --color-paper: #0A1020;
+  --color-ink: #E8EEFB;
+  --color-surface: #111A31;
+  --color-line: #24304D;
+  --color-muted: #94A3BF;
+  --color-slate-50: #0E1730;
+  --color-slate-100: #19243F;
+  --color-slate-200: #24304D;
+  --color-slate-300: #34425F;
+  --color-slate-400: #7D8CA8;
+  --color-slate-500: #93A1BD;
+  --color-slate-600: #AAB6CE;
+  --color-slate-700: #C4CEE1;
+  --color-slate-800: #DCE4F1;
+  --color-slate-900: #EEF2FA;
+}
+
+/* ---------- Base ---------- */
+@layer base {
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { background-color: var(--color-paper); color: var(--color-ink); -webkit-tap-highlight-color: transparent; transition: background-color .25s ease, color .25s ease; }
+  ::selection { background: color-mix(in srgb, var(--color-brand) 30%, transparent); }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  button, [role="button"], summary { cursor: pointer; }
+  img { max-width: 100%; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-slate-300) transparent; }
+}
+
+/* ---------- Components (utility ক্লাস দিয়ে সহজেই override করা যায়) ---------- */
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition duration-200 select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-60 sm:text-base; }
+  .btn-primary { @apply bg-brand text-white shadow-sm shadow-brand/30 hover:bg-blue-700 hover:shadow-lg hover:shadow-brand/30; }
+  .btn-ghost { @apply border border-line bg-surface text-ink shadow-sm hover:border-brand hover:text-brand; }
+  .btn-sm { @apply px-3.5 py-1.5 text-sm sm:text-sm; }
+  .btn-lg { @apply px-7 py-3.5 text-base; }
+
+  .card { @apply rounded-2xl border border-line bg-surface p-5 shadow-sm; }
+  .card-hover { @apply transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-lg; }
+
+  .input { @apply w-full rounded-xl border border-slate-300 bg-surface px-3.5 py-2.5 text-ink shadow-sm transition placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-70; }
+
+  .badge { @apply inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700; }
+  .badge-blue { @apply bg-blue-500/10 text-blue-700 dark:text-blue-300; }
+  .badge-green { @apply bg-green-500/10 text-green-700 dark:text-green-300; }
+  .badge-amber { @apply bg-amber-500/15 text-amber-700 dark:text-amber-300; }
+  .badge-red { @apply bg-red-500/10 text-red-700 dark:text-red-300; }
+  .badge-violet { @apply bg-violet-500/10 text-violet-700 dark:text-violet-300; }
+
+  .skeleton { @apply animate-pulse rounded-lg bg-slate-200; }
+  .link { @apply font-semibold text-brand hover:underline; }
+  .glass { @apply bg-surface/80 backdrop-blur-xl; }
+  .dots { background-image: radial-gradient(rgb(255 255 255 / .14) 1px, transparent 1px); background-size: 18px 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-fade-up, .animate-fade-in, .animate-pop { animation: none; }
+}
