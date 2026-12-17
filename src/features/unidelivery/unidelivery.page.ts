@@ -4,7 +4,7 @@ import { getLang, t } from "../../core/i18n";
 import { image } from "../../core/images";
 import { S, hasRole } from "../../core/state";
 import { $, banner, esc, reload, toast } from "../../core/ui";
-import { addRole, bn, en, notify } from "../../core/notify";
+import { addRole, bn, en, notify, notifyParcel } from "../../core/notify";
 import { money } from "../unimart/unimart.page";
 
 export const DELIVERY_STEPS = ["booked", "pickup_confirmed", "picked_up", "in_transit", "out_for_delivery", "delivered"];
@@ -17,20 +17,28 @@ export type Delivery = {
   pickupLocation: Place; destination: Place; parcelDetails: { type: string; size: string; description: string; instructions: string };
   deliveryFee: number; customerId: string; deliveryPartnerId: string | null; status: string; statusHistory: { status: string; at: number }[];
 };
-declare const google: any;
+declare const L: any;
 
 let mapsLoading: Promise<void> | null = null;
 function loadMaps(): Promise<void> {
-  const key = import.meta.env.VITE_GMAPS_KEY;
-  if (!key) return Promise.reject(new Error("no key"));
+  if ((window as any).L) return Promise.resolve();
   if (!mapsLoading) mapsLoading = new Promise((ok, no) => {
-    const s = document.createElement("script"); s.src = `https://maps.googleapis.com/maps/api/js?key=${key}`; s.async = true;
-    s.onload = () => ok(); s.onerror = () => no(new Error("maps")); document.head.appendChild(s);
+    if (!document.querySelector('link[data-leaflet="true"]')) {
+      const css = document.createElement("link"); css.rel = "stylesheet";
+      css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; css.dataset.leaflet = "true";
+      document.head.appendChild(css);
+    }
+    const script = document.createElement("script");
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; script.async = true;
+    script.onload = () => ok(); script.onerror = () => no(new Error("map library failed"));
+    document.head.appendChild(script);
   });
   return mapsLoading;
 }
 
 const UD: Record<string, [string, string]> = {
+  tip_pk: ["Pickup", "পিকআপ"], tip_ds: ["Destination", "গন্তব্য"],
+  route_fail: ["The route could not be drawn right now. You can still book with the locations you chose.", "এখন রুট আঁকা যায়নি। আপনার বাছা লোকেশন দিয়েই বুক করতে পারবেন।"],
   eyebrow: ["Fast & Reliable", "দ্রুত ও নির্ভরযোগ্য"], h1: ["Your Parcel, Our Priority!", "আপনার পার্সেল, আমাদের অগ্রাধিকার!"],
   sub: ["Fast Delivery. Easy Tracking. Complete Peace of Mind.", "দ্রুত ডেলিভারি। সহজ ট্র্যাকিং। সম্পূর্ণ নিশ্চিন্ততা।"],
   p: ["Send parcels effortlessly and stay updated every step of the way. UniDelivery makes sending and receiving packages simple, safe, and reliable.", "সহজে পার্সেল পাঠান এবং প্রতিটি ধাপে আপডেট জানুন। ইউনিডেলিভারি পার্সেল পাঠানো ও গ্রহণ সহজ, নিরাপদ ও নির্ভরযোগ্য করে।"],
@@ -69,7 +77,7 @@ export function unideliveryPage() {
     <label class="grid gap-1 text-sm font-medium">${t("desc")}<input id="ds" class="input" maxlength="120"></label>
     <label class="grid gap-1 text-sm font-medium">${t("instructions")}<input id="ins" class="input" maxlength="160"></label>
     <div><p class="mb-2 text-sm text-slate-600">${t("map_hint")}</p><div class="mb-2 flex gap-2"><button type="button" id="m-pk" class="btn btn-ghost !py-1.5 text-sm" aria-pressed="true">A · ${t("set_pickup")}</button><button type="button" id="m-ds" class="btn btn-ghost !py-1.5 text-sm" aria-pressed="false">B · ${t("set_dest")}</button></div>
-    <div id="map" class="h-72 w-full rounded-xl bg-slate-100"></div><p id="mapnote" hidden class="mt-2 text-sm text-slate-500">${t("no_map")}</p></div>
+    <div id="map" class="h-72 w-full rounded-xl bg-slate-100"></div><p id="mapnote" hidden class="mt-2 text-sm text-slate-500">${t("no_map")}</p><p id="routenote" hidden class="mt-2 text-sm text-slate-500">${dt("route_fail")}</p></div>
     <div class="flex items-center justify-between text-lg font-bold"><span>${t("est_fee")}</span><span id="fee">${money(FEES.small)}</span></div>
     <p id="msg" role="alert" class="text-sm text-red-600"></p><button class="btn btn-primary bg-violet-700 hover:bg-violet-800">${t("book")}</button></form>`
     : `<div class="card"><p>${t("login_first")}</p><a class="btn btn-primary mt-3" href="#/login">${t("login")}</a></div>`;
@@ -85,14 +93,32 @@ export function unideliveryPage() {
     const setMode = (m: "pk" | "ds") => { mode = m; $("#m-pk").setAttribute("aria-pressed", String(m === "pk")); $("#m-ds").setAttribute("aria-pressed", String(m === "ds")); };
     $("#m-pk").addEventListener("click", () => setMode("pk")); $("#m-ds").addEventListener("click", () => setMode("ds"));
     loadMaps().then(() => {
-      const map = new google.maps.Map($("#map"), { center: { lat: 23.8103, lng: 90.4125 }, zoom: 13, mapTypeControl: false });
-      const dir = new google.maps.DirectionsService(), draw = new google.maps.DirectionsRenderer({ map, suppressMarkers: true });
-      map.addListener("click", (e: any) => {
-        const p = { lat: e.latLng.lat(), lng: e.latLng.lng() }; pos[mode] = p;
-        if (!marks[mode]) marks[mode] = new google.maps.Marker({ map, label: mode === "pk" ? "A" : "B" });
-        marks[mode].setPosition(p);
-        if (pos.pk && pos.ds) dir.route({ origin: pos.pk, destination: pos.ds, travelMode: "DRIVING" }, (r: any, st: string) => { if (st === "OK") draw.setDirections(r); });
+      const map = L.map("map").setView([23.8103, 90.4125], 13);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "© OpenStreetMap contributors"
+      }).addTo(map);
+      let route: any = null;
+      const drawRoute = async () => {
+        if (!pos.pk || !pos.ds) return;
+        try {
+          const url = `https://router.project-osrm.org/route/v1/driving/${pos.pk.lng},${pos.pk.lat};${pos.ds.lng},${pos.ds.lat}?overview=full&geometries=geojson`;
+          const response = await fetch(url);
+          if (!response.ok) throw new Error("route unavailable");
+          const data = await response.json();
+          if (data.code !== "Ok" || !data.routes?.[0]) throw new Error("route unavailable");
+          if (route) map.removeLayer(route);
+          route = L.geoJSON(data.routes[0].geometry, { style: { color: "#7c3aed", weight: 5 } }).addTo(map);
+          map.fitBounds(route.getBounds(), { padding: [24, 24] });
+          $("#routenote").hidden = true;
+        } catch { $("#routenote").hidden = false; }
+      };
+      map.on("click", (e: any) => {
+        const p = { lat: e.latlng.lat, lng: e.latlng.lng }; pos[mode] = p;
+        if (!marks[mode]) marks[mode] = L.marker([p.lat, p.lng]).addTo(map).bindTooltip(mode === "pk" ? "A · " + dt("tip_pk") : "B · " + dt("tip_ds"));
+        else marks[mode].setLatLng([p.lat, p.lng]);
+        if (pos.pk && pos.ds) void drawRoute();
       });
+      setTimeout(() => map.invalidateSize(), 100);
     }).catch(() => { $("#mapnote").hidden = false; });
 
     $<HTMLFormElement>("#bk").addEventListener("submit", async (e) => {
@@ -136,7 +162,7 @@ export async function deliveriesPage() {
   bind() {
 
     const push = async (id: string, status: string, cid: string, extra: object = {}) => {
-      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra }); notify(cid, `Your parcel is now: ${en(status)}`, `আপনার পার্সেল এখন: ${bn(status)}`); reload(); } catch { toast("error"); }
+      try { await updateDoc(doc(db, "deliveries", id), { status, statusHistory: arrayUnion({ status, at: Date.now() }), ...extra }); notifyParcel(cid, status); reload(); } catch { toast("error"); }
     };
     $<HTMLFormElement>("#tr").addEventListener("submit", (e) => { e.preventDefault(); trackId = $<HTMLInputElement>("#tid").value.trim(); reload(); });
     document.querySelectorAll<HTMLElement>("[data-cancel]").forEach((b) => b.addEventListener("click", () => push(b.dataset.cancel!, "cancelled", b.dataset.cid!)));
