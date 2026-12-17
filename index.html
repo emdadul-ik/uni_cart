@@ -1,7 +1,34 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UniCart</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UniCart — Campus marketplace, tasks &amp; delivery</title>
+<meta name="description" content="UniCart is your campus app: buy and sell on UniMart, get tasks done on UniTask, and send parcels with UniDelivery.">
+<meta name="theme-color" content="#172554">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="UniCart">
+<meta property="og:description" content="Buy, sell, get tasks done and send parcels — all within your university.">
+<meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="/src/assets/images/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-</head><body class="bg-paper text-ink antialiased"><div id="app"></div><script type="module" src="/src/main.ts"></script></body></html>
+<script>
+  // পেজ আঁকার আগেই থিম ঠিক করে, তাই dark mode-এ সাদা ঝলক (flash) আসে না
+  (function () {
+    try {
+      var s = localStorage.getItem("unicart_theme");
+      var dark = s ? s === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      if (dark) document.documentElement.classList.add("dark");
+      var l = localStorage.getItem("lang");
+      if (l) document.documentElement.lang = l;
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body class="bg-paper text-ink antialiased">
+<div id="app"></div>
+<noscript><p style="padding:2rem;text-align:center;font-family:sans-serif">UniCart needs JavaScript to run. Please enable it and reload.</p></noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
